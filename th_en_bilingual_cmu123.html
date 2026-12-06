@@ -1,0 +1,2441 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ping Pong Queue | ระบบจัดคิวโต๊ะปิงปอง</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Prompt (Thai) & Inter (English) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Prompt"', '"Inter"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Prompt', 'Inter', ui-sans-serif, system-ui, sans-serif;
+      background-color: #f4f6f9;
+      color: #0f172a;
+    }
+    @keyframes warmup-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+    .warmup-active {
+      animation: warmup-pulse 2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#f4f6f9] text-slate-900 antialiased selection:bg-brand-700 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Admin Mode Active Banner -->
+  <div id="admin-banner" class="hidden bg-amber-400 text-slate-950 border-b border-amber-500/40">
+    <div class="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-950 text-amber-400 text-xs">🔓</span>
+        <span data-i18n="adminBannerText">โหมดแอดมินปลดล็อกอยู่</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="openAdminPanel()" class="px-3 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold transition" data-i18n="adminOpenPanelBtn">
+          ⚙️ แผงตั้งค่า
+        </button>
+        <button type="button" onclick="lockAdmin()" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-white text-slate-950 text-xs font-bold transition" data-i18n="adminLockBtn">
+          🔒 ล็อกแอดมิน
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Brand, Date & Mobile Quick Controls -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-700 to-emerald-500 text-white flex items-center justify-center shadow-md shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="10" r="6" />
+              <path d="M11 16v5" />
+              <path d="M8.5 21h5" />
+              <circle cx="19" cy="5" r="2" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight truncate" data-i18n="appTitle">ระบบจัดคิวโต๊ะปิงปอง</h1>
+            <p id="header-date" class="text-[11px] sm:text-xs text-slate-500 font-medium truncate">...</p>
+          </div>
+        </div>
+
+        <!-- Mobile Right Quick Actions -->
+        <div class="flex lg:hidden items-center gap-1.5 shrink-0">
+          <div class="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-extrabold">
+            <button type="button" onclick="setLang('th')" class="lang-btn-th px-2 py-1.5 rounded-lg transition">TH</button>
+            <button type="button" onclick="setLang('en')" class="lang-btn-en px-2 py-1.5 rounded-lg transition">EN</button>
+          </div>
+          <button type="button" onclick="openQrModal()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 transition" title="QR Share">
+            QR
+          </button>
+          <button type="button" onclick="handleAdminButtonClick()" id="nav-admin-btn-mobile" class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+            ⚙️
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-Page Navigation Switcher -->
+      <nav class="grid grid-cols-3 p-1 rounded-2xl bg-slate-100 border border-slate-200 w-full lg:w-auto lg:min-w-[420px]" aria-label="Main Navigation">
+        <button type="button" id="nav-display" onclick="navigateTo('display')" class="py-2 px-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-bold transition" data-i18n="navDisplay">
+          หน้าหลัก
+        </button>
+        <button type="button" id="nav-join" onclick="navigateTo('join')" class="py-2 px-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-bold transition" data-i18n="navJoin">
+          เข้าคิวตี
+        </button>
+        <button type="button" id="nav-players" onclick="navigateTo('players')" class="py-2 px-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-bold transition" data-i18n="navPlayers">
+          รายชื่อ & เช็คคิว
+        </button>
+      </nav>
+
+      <!-- Desktop Right Controls (Language Switcher, QR Share, Admin) -->
+      <div class="hidden lg:flex items-center gap-2 shrink-0">
+        <!-- Language Toggle TH | EN -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-extrabold">
+          <button type="button" onclick="setLang('th')" class="lang-btn-th px-2.5 py-1.5 rounded-lg transition">TH</button>
+          <button type="button" onclick="setLang('en')" class="lang-btn-en px-2.5 py-1.5 rounded-lg transition">EN</button>
+        </div>
+        <button type="button" onclick="openQrModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold border border-slate-200 transition flex items-center gap-1.5">
+          <span>📱</span>
+          <span data-i18n="qrShareBtn">QR แชร์</span>
+        </button>
+        <button type="button" onclick="handleAdminButtonClick()" id="nav-admin-btn" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>⚙️</span>
+          <span data-i18n="adminBtn">แอดมิน</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: DISPLAY (#display) - Clean & Uncluttered                      -->
+  <!-- ===================================================================== -->
+  <main id="page-display" class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-8">
+    <!-- Section 1: Tables -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-brand-600"></span>
+          <span data-i18n="tablesHeading">โต๊ะปิงปอง</span>
+        </h2>
+        <span id="display-table-summary" class="text-xs sm:text-sm font-bold text-slate-500"></span>
+      </div>
+      <div id="display-tables-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- Section 2: Upcoming Queue List -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <h2 class="text-lg sm:text-xl font-extrabold text-slate-900" data-i18n="upcomingQueueHeading">คิวถัดไป</h2>
+          <span id="display-queue-badge" class="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-xs font-extrabold"></span>
+        </div>
+        <button type="button" onclick="navigateTo('join')" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-bold shadow-sm transition" data-i18n="joinQueueCta">
+          + เข้าคิวตี
+        </button>
+      </div>
+
+      <div id="display-queue-list" class="space-y-3">
+        <!-- Rendered by JS -->
+      </div>
+
+      <!-- Compact Solo Auto-Match Waiting Box -->
+      <div id="display-solo-wrapper" class="hidden pt-2">
+        <div class="bg-teal-50 border border-teal-200 rounded-2xl p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <h3 class="text-xs sm:text-sm font-extrabold text-teal-900" data-i18n="soloWaitingHeading">🎲 รอจับคู่อัตโนมัติอีก 1 คน</h3>
+            <span class="text-[11px] text-teal-700 font-medium" data-i18n="soloWaitingHint">ลงแบบเดี่ยวอีก 1 คนเพื่อจับคู่ทันที</span>
+          </div>
+          <div id="display-solo-list" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: JOIN QUEUE (#join)                                            -->
+  <!-- ===================================================================== -->
+  <section id="page-join" class="hidden flex-1 max-w-xl w-full mx-auto px-4 py-6 sm:py-8 space-y-5">
+    <div class="text-center space-y-1">
+      <h2 class="text-2xl font-extrabold text-slate-900" data-i18n="joinTitle">เข้าคิวตีปิงปอง</h2>
+      <p class="text-xs sm:text-sm text-slate-500" data-i18n="joinSubtitle">เลือกชื่อจากรายชื่อที่ลงทะเบียนไว้แล้ว (ลงคิวซ้ำล่วงหน้าได้)</p>
+    </div>
+
+    <!-- Empty Roster Notice -->
+    <div id="join-no-players-box" class="hidden bg-white border border-slate-200 rounded-3xl p-6 text-center shadow-sm space-y-3">
+      <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center mx-auto text-2xl">👤</div>
+      <h3 class="text-base font-extrabold text-slate-900" data-i18n="noPlayersTitle">ยังไม่มีรายชื่อผู้เล่นวันนี้</h3>
+      <p class="text-xs sm:text-sm text-slate-500" data-i18n="noPlayersDesc">กรุณาเพิ่มชื่อของคุณในหน้ารายชื่อก่อน แล้วจึงกลับมาเลือกคู่ตี</p>
+      <button type="button" onclick="navigateTo('players')" class="px-5 py-3 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold shadow transition" data-i18n="goAddPlayersBtn">
+        ไปหน้าเพิ่มรายชื่อ →
+      </button>
+    </div>
+
+    <!-- Join Form Card -->
+    <div id="join-form-card" class="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5">
+      <!-- Mode Tabs -->
+      <div class="grid grid-cols-2 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+        <button type="button" id="join-mode-pair" onclick="setJoinMode('pair')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition" data-i18n="modePair">
+          👥 ระบุคู่ตี
+        </button>
+        <button type="button" id="join-mode-auto" onclick="setJoinMode('auto')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition" data-i18n="modeAuto">
+          🎲 จับคู่อัตโนมัติ
+        </button>
+      </div>
+
+      <!-- Inline Form Error -->
+      <div id="join-error" class="hidden p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-semibold"></div>
+
+      <form onsubmit="handleJoinSubmit(event)" class="space-y-4">
+        <!-- Player 1 Dropdown -->
+        <div>
+          <label for="join-p1-select" class="block text-sm font-bold text-slate-700 mb-1.5">
+            <span id="join-p1-label"></span>
+          </label>
+          <select id="join-p1-select" onchange="onJoinP1Change()" class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 border border-slate-300 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20 text-slate-900 font-semibold text-sm sm:text-base outline-none transition">
+          </select>
+        </div>
+
+        <!-- Player 2 Dropdown (Pair Mode) -->
+        <div id="join-p2-group">
+          <label for="join-p2-select" class="block text-sm font-bold text-slate-700 mb-1.5" data-i18n="selectPartnerLabel">เลือกคู่ตี</label>
+          <select id="join-p2-select" onchange="updateJoinPreview()" class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 border border-slate-300 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20 text-slate-900 font-semibold text-sm sm:text-base outline-none transition">
+          </select>
+        </div>
+
+        <!-- Live Priority Preview Box -->
+        <div id="join-preview-box" class="hidden rounded-2xl p-4 border text-xs sm:text-sm space-y-2"></div>
+
+        <button type="submit" class="w-full py-3.5 px-5 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white font-extrabold text-sm sm:text-base shadow-md shadow-brand-700/20 transition active:scale-[0.99]" data-i18n="confirmJoinBtn">
+          ยืนยันเข้าคิวตี
+        </button>
+      </form>
+
+      <div class="pt-3 border-t border-slate-100 text-center">
+        <button type="button" onclick="navigateTo('players')" class="text-xs font-bold text-brand-700 hover:text-brand-800" data-i18n="missingNameLink">
+          ยังไม่มีชื่อในรายการ? ไปเพิ่มชื่อที่หน้า รายชื่อ & เช็คคิว →
+        </button>
+      </div>
+    </div>
+
+    <!-- Confirmation Queue Ticket Card -->
+    <div id="join-ticket-card" class="hidden bg-white border-2 border-brand-600 rounded-3xl p-6 shadow-md space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-brand-600 text-white flex items-center justify-center font-extrabold text-lg">✓</div>
+          <div>
+            <p class="text-xs font-bold text-brand-700" data-i18n="ticketSuccess">ลงชื่อเข้าคิวสำเร็จ</p>
+            <h3 id="ticket-heading" class="text-lg font-extrabold text-slate-900"></h3>
+          </div>
+        </div>
+        <span id="ticket-time" class="text-xs font-mono text-slate-400"></span>
+      </div>
+      <div id="ticket-body" class="space-y-2.5 text-sm"></div>
+      <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <button type="button" onclick="resetJoinTicket()" class="py-3 px-4 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-bold transition" data-i18n="queueMoreBtn">
+          + ต่อคิวเพิ่ม
+        </button>
+        <button type="button" onclick="navigateTo('display')" class="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-bold transition" data-i18n="viewBoardBtn">
+          ดูหน้าหลัก
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: PLAYERS & PERSONAL QUEUE CHECKER (#players)                   -->
+  <!-- ===================================================================== -->
+  <section id="page-players" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+    <!-- Register New Player Card -->
+    <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+      <div>
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900" data-i18n="addPlayerTitle">เพิ่มรายชื่อผู้เล่นวันนี้</h2>
+        <p class="text-xs sm:text-sm text-slate-500" data-i18n="addPlayerSubtitle">ทุกคนเพิ่มชื่อตัวเองที่นี่ก่อน แล้วไปเลือกคู่ตีที่หน้า "เข้าคิวตี"</p>
+      </div>
+      <form onsubmit="handleAddPlayer(event)" class="flex flex-col sm:flex-row gap-2.5">
+        <input
+          id="add-player-input"
+          type="text"
+          autocomplete="off"
+          class="flex-1 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-300 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20 text-sm sm:text-base font-semibold outline-none transition"
+        />
+        <button type="submit" class="px-6 py-3 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white text-sm sm:text-base font-extrabold shadow-sm transition shrink-0" data-i18n="addPlayerBtn">
+          + เพิ่มชื่อ
+        </button>
+      </form>
+      <div id="add-player-error" class="hidden text-xs font-bold text-rose-600"></div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm">
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <input
+          id="players-search"
+          type="text"
+          oninput="renderPlayersPage()"
+          class="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-300 focus:border-brand-600 focus:bg-white text-sm outline-none"
+        />
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" id="pfilter-all" onclick="setPlayersFilter('all')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition" data-i18n="filterAll">ทั้งหมด</button>
+          <button type="button" id="pfilter-playing" onclick="setPlayersFilter('playing')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition" data-i18n="filterPlaying">กำลังตี</button>
+          <button type="button" id="pfilter-waiting" onclick="setPlayersFilter('waiting')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition" data-i18n="filterWaiting">รอคิว</button>
+          <button type="button" id="pfilter-idle" onclick="setPlayersFilter('idle')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition" data-i18n="filterIdle">ว่าง</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player Cards Grid -->
+    <div id="players-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <!-- Rendered by JS -->
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- MODALS: Confirm, QR Share, Admin Password, Admin Settings Panel       -->
+  <!-- ===================================================================== -->
+
+  <!-- Custom Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900"></h3>
+      <p id="confirm-msg" class="text-sm text-slate-600 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="closeConfirmModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition" data-i18n="cancelBtn">ยกเลิก</button>
+        <button type="button" id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Share Modal (Public - No Password) -->
+  <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900" data-i18n="qrModalTitle">แชร์ & QR Code</h3>
+        <button type="button" onclick="closeQrModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">
+        <button type="button" id="qr-tab-join" onclick="setQrTarget('join')" class="py-1.5 rounded-lg transition" data-i18n="navJoin">เข้าคิวตี</button>
+        <button type="button" id="qr-tab-players" onclick="setQrTarget('players')" class="py-1.5 rounded-lg transition" data-i18n="qrTabPlayers">รายชื่อ</button>
+        <button type="button" id="qr-tab-display" onclick="setQrTarget('display')" class="py-1.5 rounded-lg transition" data-i18n="navDisplay">หน้าหลัก</button>
+      </div>
+
+      <div class="bg-white p-3 rounded-2xl border border-slate-200 inline-block shadow-inner">
+        <canvas id="qr-canvas" width="200" height="200" class="block mx-auto"></canvas>
+      </div>
+
+      <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2">
+        <input id="qr-url-input" type="text" readonly class="bg-transparent text-xs text-slate-700 font-mono w-full outline-none truncate" />
+        <button type="button" onclick="copyQrUrl()" class="shrink-0 px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition" data-i18n="copyBtn">
+          คัดลอก
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Password Modal -->
+  <div id="admin-pass-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900" data-i18n="adminLoginTitle">🔒 เข้าสู่โหมดแอดมิน</h3>
+        <button type="button" onclick="closeAdminPassModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-500" data-i18n="adminLoginDesc">กรุณากรอกรหัสผ่านแอดมินเพื่อแก้ไขจำนวนโต๊ะ คะแนน Priority และควบคุมระบบ</p>
+      <form onsubmit="handleAdminLogin(event)" class="space-y-3">
+        <input
+          id="admin-pass-input"
+          type="password"
+          autocomplete="off"
+          class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-300 focus:border-brand-600 focus:bg-white text-sm font-bold outline-none"
+        />
+        <p id="admin-pass-error" class="hidden text-xs font-bold text-rose-600" data-i18n="adminLoginError">รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</p>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold transition" data-i18n="adminUnlockBtn">
+          ปลดล็อกแอดมิน
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Settings Panel Modal -->
+  <div id="admin-panel-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-lg font-extrabold text-slate-900" data-i18n="adminPanelTitle">⚙️ แผงตั้งค่าแอดมิน</h3>
+        <button type="button" onclick="closeAdminPanel()" class="w-8 h-8 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6">
+        <!-- 1. Table Count -->
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <div>
+            <p class="text-sm font-extrabold text-slate-900" data-i18n="adminTablesTitle">จำนวนโต๊ะปิงปอง (1–6 โต๊ะ)</p>
+            <p class="text-xs text-slate-500" data-i18n="adminTablesDesc">ไม่สามารถลดจำนวนโต๊ะที่กำลังมีคนตีอยู่ได้</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="adminChangeTableCount(-1)" class="w-9 h-9 rounded-xl bg-white hover:bg-slate-200 border border-slate-300 font-extrabold text-lg">-</button>
+            <span id="admin-table-count" class="w-8 text-center font-extrabold text-lg text-slate-900">2</span>
+            <button type="button" onclick="adminChangeTableCount(1)" class="w-9 h-9 rounded-xl bg-white hover:bg-slate-200 border border-slate-300 font-extrabold text-lg">+</button>
+          </div>
+        </div>
+
+        <!-- 2. Per-Player Controls -->
+        <div class="space-y-2.5">
+          <h4 class="text-sm font-extrabold text-slate-900" data-i18n="adminPlayersTitle">จัดการผู้เล่นรายคน (Priority / พัก 1 เกม / สิทธิ์วอร์ม)</h4>
+          <div id="admin-players-list" class="space-y-2">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <!-- 3. Danger Zone -->
+        <div class="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" onclick="adminClearWaitingQueue()" class="py-3 px-4 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs sm:text-sm font-extrabold transition" data-i18n="adminClearQueueBtn">
+            🧹 ล้างคิวรอทั้งหมด
+          </button>
+          <button type="button" onclick="adminResetToday()" class="py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-extrabold transition" data-i18n="adminResetTodayBtn">
+            🔄 รีเซ็ทข้อมูลวันนี้ทั้งหมด
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="max-w-6xl w-full mx-auto px-4 py-5 text-center text-xs text-slate-400 mt-auto" data-i18n="footerText">
+    ระบบจัดคิวโต๊ะปิงปอง • ซิงค์ข้อมูลข้ามแท็บเรียลไทม์ • รีเซ็ทข้อมูลอัตโนมัติทุกวัน
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. CENTRALIZED I18N DICTIONARY (TH / EN)
+    // =========================================================================
+    const LANG_STORAGE_KEY = 'pingpong_lang_v6';
+    let currentLang = localStorage.getItem(LANG_STORAGE_KEY) === 'en' ? 'en' : 'th';
+
+    const I18N = {
+      th: {
+        appTitle: 'ระบบจัดคิวโต๊ะปิงปอง',
+        navDisplay: 'หน้าหลัก',
+        navJoin: 'เข้าคิวตี',
+        navPlayers: 'รายชื่อ & เช็คคิว',
+        qrShareBtn: 'QR แชร์',
+        qrTabPlayers: 'รายชื่อ',
+        adminBtn: 'แอดมิน',
+        adminSettingsBtn: 'ตั้งค่าแอดมิน',
+        adminBannerText: 'โหมดแอดมินปลดล็อกอยู่',
+        adminOpenPanelBtn: '⚙️ แผงตั้งค่า',
+        adminLockBtn: '🔒 ล็อกแอดมิน',
+
+        tablesHeading: 'โต๊ะปิงปอง',
+        tableSummary: 'กำลังตี {active} / {total} โต๊ะ',
+        tableNumber: 'โต๊ะ {id}',
+        tableEmptyBadge: 'โต๊ะว่าง',
+        tableReadyText: 'พร้อมให้ขึ้นตี',
+        tableNextUp: 'คิวถัดไป: {p1} VS {p2}',
+        tableNoReadyQueue: 'ยังไม่มีคู่ที่พร้อมขึ้นโต๊ะ',
+        callNextBtn: 'เรียกคิวแรกขึ้นโต๊ะ {id}',
+        finishMatchBtn: 'จบเกมนี้ & อัปเดต Priority',
+        cancelMatchBtn: 'ยกเลิกเกม',
+
+        warmupFirstGame: '🔥 เกมแรกของวัน — วอร์มได้ 5–10 นาที ({names})',
+        warmup5Btn: '⏱ วอร์ม 5 นาที',
+        warmup10Btn: '⏱ วอร์ม 10 นาที',
+        warmupRunning: '⏱ วอร์ม {mins} นาที',
+        warmupPaused: '⏸ หยุดชั่วคราว',
+        warmupDone: '✅ หมดเวลาวอร์ม — เริ่มแข่งได้เลย!',
+        pauseBtn: 'หยุด',
+        resumeBtn: 'ทำต่อ',
+        resetBtn: 'รีเซ็ท',
+
+        upcomingQueueHeading: 'คิวถัดไป',
+        queueCountBadge: '{count} คู่',
+        joinQueueCta: '+ เข้าคิวตี',
+        emptyQueueTitle: 'ยังไม่มีคิวรอในขณะนี้',
+        emptyQueueDesc: 'กดปุ่ม "+ เข้าคิวตี" ด้านบนเพื่อลงชื่อต่อคิว',
+        soloWaitingHeading: '🎲 รอจับคู่อัตโนมัติอีก 1 คน',
+        soloWaitingHint: 'ลงแบบเดี่ยวอีก 1 คนเพื่อจับคู่ทันที',
+
+        badgeAuto: 'จับคู่อัตโนมัติ',
+        badgePair: 'ระบุคู่ตี',
+        badgePlayingOn: 'กำลังตีอยู่โต๊ะ {id}',
+        badgeCooldownLocked: 'พัก 1 เกม (มีคิวอื่นรอ)',
+        badgeCooldownWaived: 'ไม่มีคิวอื่นรอ — เล่นต่อได้เลย',
+        badgeReady: 'พร้อมขึ้นโต๊ะ',
+        badgeWarmupEligible: '🔥 วอร์มได้',
+        sendToTableBtn: 'ขึ้นโต๊ะ {id}',
+        forceTableBtn: 'บังคับขึ้นโต๊ะ {id}',
+        deleteQueueBtn: 'ลบคิว',
+
+        joinTitle: 'เข้าคิวตีปิงปอง',
+        joinSubtitle: 'เลือกชื่อจากรายชื่อที่ลงทะเบียนไว้แล้ว (ลงคิวซ้ำล่วงหน้าได้)',
+        noPlayersTitle: 'ยังไม่มีรายชื่อผู้เล่นวันนี้',
+        noPlayersDesc: 'กรุณาเพิ่มชื่อของคุณในหน้ารายชื่อก่อน แล้วจึงกลับมาเลือกคู่ตี',
+        goAddPlayersBtn: 'ไปหน้าเพิ่มรายชื่อ →',
+        modePair: '👥 ระบุคู่ตี',
+        modeAuto: '🎲 จับคู่อัตโนมัติ',
+        selectP1PairLabel: 'ผู้เล่นคนที่ 1 (ชื่อของคุณ)',
+        selectP1AutoLabel: 'เลือกชื่อของคุณ (จับคู่อัตโนมัติ)',
+        selectPartnerLabel: 'เลือกคู่ตี',
+        selectPlayerPlaceholder: '-- เลือกรายชื่อ --',
+        selectPartnerPlaceholder: '-- เลือกคู่ตี --',
+        confirmJoinBtn: 'ยืนยันเข้าคิวตี',
+        missingNameLink: 'ยังไม่มีชื่อในรายการ? ไปเพิ่มชื่อที่หน้า รายชื่อ & เช็คคิว →',
+        errSelectP1: 'กรุณาเลือกชื่อของคุณก่อนกดยืนยัน',
+        errSelectP2: 'กรุณาเลือกคู่ตีให้ครบทั้ง 2 คน',
+        errSamePlayer: 'ไม่สามารถจับคู่คนเดียวกันตีกับตัวเองได้',
+        previewDupPenalty: 'คิวซ้ำ -{penalty}',
+        previewWarmup: '🔥 เกมแรกของวัน: เมื่อขึ้นโต๊ะได้สิทธิ์วอร์ม 5–10 นาที',
+        previewCdLocked: '⏸ ติดพัก 1 เกมชั่วคราว (มีคิวอื่นรออยู่ — จะปลดล็อกเมื่อไม่มีคิวอื่นรอหรือมีเกมอื่นตีจบคั่น)',
+        previewCdWaived: '✅ ไม่มีคิวอื่นรออยู่ — ยกเว้นพัก 1 เกม สามารถขึ้นโต๊ะเล่นต่อได้ทันที',
+
+        ticketSuccess: 'ลงชื่อเข้าคิวสำเร็จ',
+        ticketWaitingPartner: '{name} (รอจับคู่)',
+        ticketPartnerLabel: 'คู่ตี:',
+        ticketPartnerPending: '⏳ รอจับคู่อัตโนมัติอีก 1 คน',
+        ticketPositionLabel: 'ลำดับคิว:',
+        ticketPositionVal: 'รออีก {rank} คิว (คิวที่ #{rank})',
+        ticketPositionApprox: 'รออีก ~{rank} คิว',
+        queueMoreBtn: '+ ต่อคิวเพิ่ม',
+        viewBoardBtn: 'ดูหน้าหลัก',
+
+        addPlayerTitle: 'เพิ่มรายชื่อผู้เล่นวันนี้',
+        addPlayerSubtitle: 'ทุกคนเพิ่มชื่อตัวเองที่นี่ก่อน แล้วไปเลือกคู่ตีที่หน้า "เข้าคิวตี"',
+        addPlayerPlaceholder: 'พิมพ์ชื่อเล่น หรือ ชื่อของคุณ...',
+        addPlayerBtn: '+ เพิ่มชื่อ',
+        errDuplicatePlayer: 'มีชื่อ "{name}" อยู่ในระบบวันนี้แล้ว',
+        searchPlaceholder: '🔍 ค้นหาชื่อผู้เล่น...',
+        filterAll: 'ทั้งหมด',
+        filterPlaying: 'กำลังตี',
+        filterWaiting: 'รอคิว',
+        filterIdle: 'ว่าง',
+        noPlayersFound: 'ไม่พบรายชื่อผู้เล่น',
+        gamesPlayedText: 'ตีแล้ววันนี้ {count} เกม',
+        statusPlayingTable: 'กำลังตีโต๊ะ {id}',
+        statusWaitingCount: 'รอคิว ({count})',
+        statusIdle: 'ว่าง',
+        statusCdWaived: '✅ ว่างเล่นต่อได้ (ไม่มีคิวอื่นรอ)',
+        statusWarmupFull: '🔥 วอร์มได้ 5–10 นาที',
+        noQueuesYet: 'ยังไม่มีคิวที่ลงไว้',
+        queueWithPartner: 'คู่กับ {partner}',
+        queueAheadCount: 'รออีก {rank} คิว',
+        queueSoloWaiting: '🎲 รอจับคู่อัตโนมัติ',
+        queueAheadApprox: 'รออีก ~{rank} คิว',
+        pastPartnersLabel: 'เคยตีด้วยวันนี้: {names}',
+        deleteNameBtn: 'ลบชื่อ',
+        queueAgainBtn: '+ ต่อคิวเพิ่ม',
+
+        cancelBtn: 'ยกเลิก',
+        confirmBtn: 'ยืนยัน',
+        qrModalTitle: 'แชร์ & QR Code',
+        copyBtn: 'คัดลอก',
+        adminLoginTitle: '🔒 เข้าสู่โหมดแอดมิน',
+        adminLoginDesc: 'กรุณากรอกรหัสผ่านแอดมินเพื่อแก้ไขจำนวนโต๊ะ คะแนน Priority และควบคุมระบบ',
+        adminPassPlaceholder: 'กรอกรหัสผ่านแอดมิน...',
+        adminLoginError: 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง',
+        adminUnlockBtn: 'ปลดล็อกแอดมิน',
+        adminPanelTitle: '⚙️ แผงตั้งค่าแอดมิน',
+        adminTablesTitle: 'จำนวนโต๊ะปิงปอง (1–6 โต๊ะ)',
+        adminTablesDesc: 'ไม่สามารถลดจำนวนโต๊ะที่กำลังมีคนตีอยู่ได้',
+        adminPlayersTitle: 'จัดการผู้เล่นรายคน (Priority / พัก 1 เกม / สิทธิ์วอร์ม)',
+        adminNoPlayers: 'ยังไม่มีผู้เล่นในระบบวันนี้',
+        adminUnlockCdBtn: 'ปลดพัก',
+        adminResetWarmupBtn: 'รีเซ็ทวอร์ม',
+        adminClearQueueBtn: '🧹 ล้างคิวรอทั้งหมด',
+        adminResetTodayBtn: '🔄 รีเซ็ทข้อมูลวันนี้ทั้งหมด',
+        footerText: 'ระบบจัดคิวโต๊ะปิงปอง • ซิงค์ข้อมูลข้ามแท็บเรียลไทม์ • รีเซ็ทข้อมูลอัตโนมัติทุกวัน',
+
+        // Toasts & Confirm Dialogs
+        toastAdminUnlocked: 'ปลดล็อกโหมดแอดมินเรียบร้อยแล้ว',
+        toastAdminLocked: 'ล็อกโหมดแอดมินแล้ว',
+        toastCopied: 'คัดลอกลิงก์เรียบร้อยแล้ว',
+        toastCopyFallback: 'กรุณาคัดลอกลิงก์จากช่องด้านบน',
+        toastBusyTable: '{name} กำลังตีอยู่โต๊ะ {id} ไม่สามารถลงพร้อมกัน 2 โต๊ะได้',
+        toastCooldownBlocked: 'ติดพัก 1 เกม เนื่องจากมีคิวอื่นรออยู่',
+        toastNoEmptyTable: 'ไม่มีโต๊ะว่างในขณะนี้',
+        toastSentToTable: 'ส่งคู่ {p1} VS {p2} ขึ้นโต๊ะ {id} แล้ว',
+        toastNoReadyPair: 'ไม่มีคู่ที่พร้อมขึ้นโต๊ะในขณะนี้',
+        toastMatchFinished: 'โต๊ะ {id} จบเกมแล้ว! อัปเดต Priority เรียบร้อย',
+        toastMatchCancelled: 'ยกเลิกเกมโต๊ะ {id} แล้ว',
+        toastQueueRemoved: 'ลบคิวเรียบร้อยแล้ว',
+        toastSoloRemoved: 'ลบคิวเดี่ยวออกแล้ว',
+        toastCannotReduceTable: 'ไม่สามารถลดโต๊ะ {id} ได้ เพราะมีคนกำลังตีอยู่',
+        toastCdUnlocked: 'ปลดล็อกพัก 1 เกมเรียบร้อย',
+        toastWarmupReset: 'รีเซ็ทสิทธิ์วอร์มเกมแรกให้ {name} แล้ว',
+        toastQueueCleared: 'ล้างคิวรอทั้งหมดแล้ว',
+        toastTodayReset: 'รีเซ็ทข้อมูลวันนี้เรียบร้อยแล้ว',
+        toastPlayerAdded: 'เพิ่มชื่อ "{name}" เรียบร้อยแล้ว',
+        toastCannotDeletePlaying: '{name} กำลังตีอยู่โต๊ะ {id} ไม่สามารถลบชื่อได้จนกว่าจะจบเกม',
+        toastPlayerDeleted: 'ลบชื่อ "{name}" ออกจากระบบแล้ว',
+        toastWarmupFinished: 'โต๊ะ {id}: หมดเวลาวอร์มแล้ว! เริ่มแข่งขันได้เลย',
+        toastDailyReset: 'ขึ้นวันใหม่แล้ว! รีเซ็ทข้อมูลอัตโนมัติเรียบร้อย',
+
+        confirmCancelMatchTitle: 'ยกเลิกเกมบนโต๊ะ {id}?',
+        confirmCancelMatchMsg: 'คืนคู่ "{p1} VS {p2}" กลับเข้าคิวโดยไม่นับเกมหรือเปลี่ยนแปลง Priority?',
+        confirmCancelMatchOk: 'ยกเลิกเกม',
+        confirmRemovePairTitle: 'ลบคิวนี้ออก?',
+        confirmRemovePairMsg: 'ต้องการลบคิว "{p1} VS {p2}" ออกจากรายการรอใช่หรือไม่?',
+        confirmRemovePairOk: 'ลบคิว',
+        confirmClearQueueTitle: 'ล้างคิวรอทั้งหมด?',
+        confirmClearQueueMsg: 'รายการคิวที่กำลังรออยู่ทั้งหมดจะถูกลบ (ไม่กระทบคนที่กำลังตีบนโต๊ะและรายชื่อผู้เล่น)',
+        confirmClearQueueOk: 'ล้างคิวรอ',
+        confirmResetTodayTitle: 'รีเซ็ทข้อมูลวันนี้ทั้งหมด?',
+        confirmResetTodayMsg: 'ข้อมูลโต๊ะ คิว รายชื่อผู้เล่น คะแนน Priority และประวัติทั้งหมดของวันนี้จะถูกล้างทั้งหมด',
+        confirmResetTodayOk: 'รีเซ็ททั้งหมด',
+        confirmDeletePlayerTitle: 'ลบชื่อ "{name}" ออก?',
+        confirmDeletePlayerMsg: 'หากลบชื่อ "{name}" คิวรอทั้งหมดที่มีชื่อนี้อยู่จะถูกลบออกด้วย ยืนยันหรือไม่?',
+        confirmDeletePlayerOk: 'ลบชื่อออก'
+      },
+      en: {
+        appTitle: 'Table Tennis Queue',
+        navDisplay: 'Main Board',
+        navJoin: 'Join Queue',
+        navPlayers: 'Players & Check',
+        qrShareBtn: 'QR Share',
+        qrTabPlayers: 'Players',
+        adminBtn: 'Admin',
+        adminSettingsBtn: 'Admin Panel',
+        adminBannerText: 'Admin Mode Active',
+        adminOpenPanelBtn: '⚙️ Settings',
+        adminLockBtn: '🔒 Lock Admin',
+
+        tablesHeading: 'Ping Pong Tables',
+        tableSummary: 'Active {active} / {total} Tables',
+        tableNumber: 'Table {id}',
+        tableEmptyBadge: 'Available',
+        tableReadyText: 'Ready for next match',
+        tableNextUp: 'Next up: {p1} VS {p2}',
+        tableNoReadyQueue: 'No eligible pair waiting',
+        callNextBtn: 'Call Next Queue → Table {id}',
+        finishMatchBtn: 'Finish Match & Update Priority',
+        cancelMatchBtn: 'Cancel Match',
+
+        warmupFirstGame: '🔥 First Game of the Day — 5–10 min Warmup ({names})',
+        warmup5Btn: '⏱ 5 min Warmup',
+        warmup10Btn: '⏱ 10 min Warmup',
+        warmupRunning: '⏱ {mins} min Warmup',
+        warmupPaused: '⏸ Paused',
+        warmupDone: '✅ Warmup Finished — Play Ball!',
+        pauseBtn: 'Pause',
+        resumeBtn: 'Resume',
+        resetBtn: 'Reset',
+
+        upcomingQueueHeading: 'Upcoming Queue',
+        queueCountBadge: '{count} Pairs',
+        joinQueueCta: '+ Join Queue',
+        emptyQueueTitle: 'No matches in queue yet',
+        emptyQueueDesc: 'Tap "+ Join Queue" above to sign up for a table.',
+        soloWaitingHeading: '🎲 Waiting for Auto-Match Partner',
+        soloWaitingHint: '1 more solo player will auto-pair immediately',
+
+        badgeAuto: 'Auto-Match',
+        badgePair: 'Pair Match',
+        badgePlayingOn: 'Playing on Table {id}',
+        badgeCooldownLocked: 'Cooldown 1 Game',
+        badgeCooldownWaived: 'No other queue — Play now!',
+        badgeReady: 'Ready',
+        badgeWarmupEligible: '🔥 Warmup',
+        sendToTableBtn: 'Table {id}',
+        forceTableBtn: 'Force Table {id}',
+        deleteQueueBtn: 'Remove',
+
+        joinTitle: 'Join Table Queue',
+        joinSubtitle: 'Select registered players below (duplicate queuing allowed)',
+        noPlayersTitle: 'No players registered today',
+        noPlayersDesc: 'Please add your name on the Players page first before joining the queue.',
+        goAddPlayersBtn: 'Go to Players Page →',
+        modePair: '👥 Choose Partner',
+        modeAuto: '🎲 Auto-Match Solo',
+        selectP1PairLabel: 'Player 1 (Your Name)',
+        selectP1AutoLabel: 'Your Name (Auto-Match)',
+        selectPartnerLabel: 'Choose Partner',
+        selectPlayerPlaceholder: '-- Select Player --',
+        selectPartnerPlaceholder: '-- Select Partner --',
+        confirmJoinBtn: 'Confirm & Join Queue',
+        missingNameLink: "Don't see your name? Add it on the Players page →",
+        errSelectP1: 'Please select your name first.',
+        errSelectP2: 'Please select a partner.',
+        errSamePlayer: 'Cannot pair the same player with themselves.',
+        previewDupPenalty: 'Duplicate -{penalty}',
+        previewWarmup: '🔥 First game today: Eligible for 5–10 min warmup on table.',
+        previewCdLocked: '⏸ On 1-game cooldown (other ready queue exists — unlocks when no other queue is waiting or another match finishes).',
+        previewCdWaived: '✅ No other ready queue — Cooldown waived, you can play right away!',
+
+        ticketSuccess: 'Joined Queue Successfully',
+        ticketWaitingPartner: '{name} (Waiting for Partner)',
+        ticketPartnerLabel: 'Partner:',
+        ticketPartnerPending: '⏳ Waiting for 1 more solo player',
+        ticketPositionLabel: 'Queue Position:',
+        ticketPositionVal: '{rank} queue(s) ahead (Rank #{rank})',
+        ticketPositionApprox: '~{rank} queue(s) ahead',
+        queueMoreBtn: '+ Queue Again',
+        viewBoardBtn: 'Main Board',
+
+        addPlayerTitle: "Register Today's Players",
+        addPlayerSubtitle: 'Add your name here first, then pick a partner on the "Join Queue" page.',
+        addPlayerPlaceholder: 'Enter your nickname or name...',
+        addPlayerBtn: '+ Add Name',
+        errDuplicatePlayer: '"{name}" is already registered today.',
+        searchPlaceholder: '🔍 Search player name...',
+        filterAll: 'All',
+        filterPlaying: 'Playing',
+        filterWaiting: 'Waiting',
+        filterIdle: 'Idle',
+        noPlayersFound: 'No players found',
+        gamesPlayedText: 'Played today: {count} game(s)',
+        statusPlayingTable: 'Playing Table {id}',
+        statusWaitingCount: 'Waiting ({count})',
+        statusIdle: 'Idle',
+        statusCdWaived: '✅ Cooldown Waived (No other queue)',
+        statusWarmupFull: '🔥 5–10 min Warmup',
+        noQueuesYet: 'No upcoming queues',
+        queueWithPartner: 'With {partner}',
+        queueAheadCount: '{rank} ahead',
+        queueSoloWaiting: '🎲 Waiting Auto-Match',
+        queueAheadApprox: '~{rank} ahead',
+        pastPartnersLabel: 'Played with today: {names}',
+        deleteNameBtn: 'Delete',
+        queueAgainBtn: '+ Queue Again',
+
+        cancelBtn: 'Cancel',
+        confirmBtn: 'Confirm',
+        qrModalTitle: 'Share & QR Code',
+        copyBtn: 'Copy',
+        adminLoginTitle: '🔒 Admin Login',
+        adminLoginDesc: 'Enter the admin password to manage tables, priorities, and system controls.',
+        adminPassPlaceholder: 'Enter admin password...',
+        adminLoginError: 'Incorrect password. Please try again.',
+        adminUnlockBtn: 'Unlock Admin',
+        adminPanelTitle: '⚙️ Admin Settings Panel',
+        adminTablesTitle: 'Number of Tables (1–6)',
+        adminTablesDesc: 'Cannot remove a table that currently has an active match.',
+        adminPlayersTitle: 'Player Controls (Priority / Cooldown / Warmup)',
+        adminNoPlayers: 'No players registered today',
+        adminUnlockCdBtn: 'Clear Cooldown',
+        adminResetWarmupBtn: 'Reset Warmup',
+        adminClearQueueBtn: '🧹 Clear Waiting Queue',
+        adminResetTodayBtn: '🔄 Reset All Today Data',
+        footerText: 'Table Tennis Queue • Real-Time Cross-Tab Sync • Daily Auto-Reset',
+
+        // Toasts & Confirm Dialogs
+        toastAdminUnlocked: 'Admin mode unlocked',
+        toastAdminLocked: 'Admin mode locked',
+        toastCopied: 'Link copied to clipboard',
+        toastCopyFallback: 'Please copy the link from the box above',
+        toastBusyTable: '{name} is currently playing on Table {id}. Cannot play on 2 tables at once.',
+        toastCooldownBlocked: 'Locked for 1-game cooldown while another ready queue is waiting.',
+        toastNoEmptyTable: 'No available table right now',
+        toastSentToTable: 'Sent {p1} VS {p2} to Table {id}',
+        toastNoReadyPair: 'No eligible pair ready to board',
+        toastMatchFinished: 'Table {id} match finished! Priorities updated.',
+        toastMatchCancelled: 'Table {id} match cancelled',
+        toastQueueRemoved: 'Queue entry removed',
+        toastSoloRemoved: 'Solo entry removed',
+        toastCannotReduceTable: 'Cannot remove Table {id} while a match is active',
+        toastCdUnlocked: 'Cooldown cleared',
+        toastWarmupReset: 'Warmup eligibility reset for {name}',
+        toastQueueCleared: 'All waiting queues cleared',
+        toastTodayReset: "All today's data has been reset",
+        toastPlayerAdded: 'Added "{name}" to roster',
+        toastCannotDeletePlaying: '{name} is playing on Table {id}. Finish match before deleting.',
+        toastPlayerDeleted: 'Deleted "{name}" from roster',
+        toastWarmupFinished: 'Table {id}: Warmup finished! Ready to play.',
+        toastDailyReset: 'New day detected! Daily data has been reset automatically.',
+
+        confirmCancelMatchTitle: 'Cancel Match on Table {id}?',
+        confirmCancelMatchMsg: 'Return "{p1} VS {p2}" to the queue without counting the game or changing priorities?',
+        confirmCancelMatchOk: 'Cancel Match',
+        confirmRemovePairTitle: 'Remove Queue Entry?',
+        confirmRemovePairMsg: 'Remove "{p1} VS {p2}" from the waiting queue?',
+        confirmRemovePairOk: 'Remove',
+        confirmClearQueueTitle: 'Clear All Waiting Queues?',
+        confirmClearQueueMsg: 'All waiting queue entries will be removed (active tables and player roster are kept).',
+        confirmClearQueueOk: 'Clear Queue',
+        confirmResetTodayTitle: "Reset All Today's Data?",
+        confirmResetTodayMsg: "All tables, queues, players, priorities, and today's history will be permanently cleared.",
+        confirmResetTodayOk: 'Reset All',
+        confirmDeletePlayerTitle: 'Delete "{name}"?',
+        confirmDeletePlayerMsg: 'Deleting "{name}" will also remove all their waiting queue entries. Continue?',
+        confirmDeletePlayerOk: 'Delete'
+      }
+    };
+
+    function t(key, vars = {}) {
+      const dict = I18N[currentLang] || I18N.th;
+      let str = dict[key] !== undefined ? dict[key] : (I18N.th[key] || key);
+      Object.keys(vars).forEach(k => {
+        str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), vars[k]);
+      });
+      return str;
+    }
+
+    function setLang(lang) {
+      currentLang = lang === 'en' ? 'en' : 'th';
+      localStorage.setItem(LANG_STORAGE_KEY, currentLang);
+      document.documentElement.lang = currentLang;
+      applyStaticI18n();
+      renderAll();
+      if (!document.getElementById('admin-panel-modal').classList.contains('hidden')) {
+        renderAdminPanel();
+      }
+    }
+
+    function applyStaticI18n() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        el.textContent = t(key);
+      });
+      document.getElementById('add-player-input').placeholder = t('addPlayerPlaceholder');
+      document.getElementById('players-search').placeholder = t('searchPlaceholder');
+      document.getElementById('admin-pass-input').placeholder = t('adminPassPlaceholder');
+
+      // Update TH | EN toggle button styles
+      document.querySelectorAll('.lang-btn-th').forEach(btn => {
+        btn.className = `lang-btn-th px-2 sm:px-2.5 py-1.5 rounded-lg transition ${
+          currentLang === 'th' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
+        }`;
+      });
+      document.querySelectorAll('.lang-btn-en').forEach(btn => {
+        btn.className = `lang-btn-en px-2 sm:px-2.5 py-1.5 rounded-lg transition ${
+          currentLang === 'en' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
+        }`;
+      });
+    }
+
+    // =========================================================================
+    // 2. CONSTANTS, STORAGE & CROSS-TAB SYNC
+    // =========================================================================
+    const STORAGE_KEY = 'pingpong_bilingual_arena_v6';
+    const CHANNEL_NAME = 'pingpong_bilingual_sync_v6';
+    const ADMIN_PASS = 'CMU123';
+    const ADMIN_SESSION_KEY = 'pingpong_admin_unlocked_v6';
+    const bc = ('BroadcastChannel' in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+    let currentPage = 'display'; // 'display' | 'join' | 'players'
+    let joinMode = 'pair';       // 'pair' | 'auto'
+    let playersFilter = 'all';   // 'all' | 'playing' | 'waiting' | 'idle'
+    let qrTargetPage = 'join';
+    let confirmCallback = null;
+
+    function getTodayString() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function getFormattedDateString() {
+      return new Date().toLocaleDateString(currentLang === 'en' ? 'en-US' : 'th-TH', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+    }
+
+    function createInitialState(tableCount = 2) {
+      const tables = [];
+      for (let i = 1; i <= tableCount; i++) tables.push({ id: i, match: null });
+      return {
+        date: getTodayString(),
+        tableCount,
+        players: {},         // normalizedKey -> { name, priority, gamesPlayedToday }
+        cooldownPlayers: [], // normalizedKeys of players from most recently finished match
+        tables,              // [{ id, match }]
+        queueEntries: [],    // [{ id, mode: 'pair'|'auto', p1, p2: string|null, joinedAt }]
+        history: []          // [{ id, tableId, p1, p2, startedAt, endedAt }]
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createInitialState(2);
+        const parsed = JSON.parse(raw);
+        if (parsed.date !== getTodayString()) {
+          return createInitialState(parsed.tableCount || 2);
+        }
+        parsed.players = parsed.players || {};
+        parsed.cooldownPlayers = parsed.cooldownPlayers || [];
+        parsed.tables = parsed.tables || [{ id: 1, match: null }, { id: 2, match: null }];
+        parsed.queueEntries = parsed.queueEntries || [];
+        parsed.history = parsed.history || [];
+        return parsed;
+      } catch (e) {
+        return createInitialState(2);
+      }
+    }
+
+    function saveState(broadcast = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (broadcast && bc) bc.postMessage({ type: 'SYNC', ts: Date.now() });
+      } catch (e) {}
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) {
+        state = loadState();
+        renderAll();
+      } else if (e.key === LANG_STORAGE_KEY) {
+        currentLang = localStorage.getItem(LANG_STORAGE_KEY) === 'en' ? 'en' : 'th';
+        applyStaticI18n();
+        renderAll();
+      }
+    });
+
+    if (bc) {
+      bc.onmessage = (e) => {
+        if (e.data && e.data.type === 'SYNC') {
+          state = loadState();
+          renderAll();
+        }
+      };
+    }
+
+    // =========================================================================
+    // 3. ADMIN AUTH (CMU123 + sessionStorage)
+    // =========================================================================
+    function isAdminUnlocked() {
+      return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+    }
+
+    function handleAdminButtonClick() {
+      if (isAdminUnlocked()) openAdminPanel();
+      else openAdminPassModal();
+    }
+
+    function openAdminPassModal() {
+      document.getElementById('admin-pass-input').value = '';
+      document.getElementById('admin-pass-error').classList.add('hidden');
+      const modal = document.getElementById('admin-pass-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('admin-pass-input').focus(), 50);
+    }
+
+    function closeAdminPassModal() {
+      const modal = document.getElementById('admin-pass-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const val = document.getElementById('admin-pass-input').value.trim();
+      if (val === ADMIN_PASS) {
+        sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+        closeAdminPassModal();
+        showToast(t('toastAdminUnlocked'), 'success');
+        renderAll();
+        openAdminPanel();
+      } else {
+        document.getElementById('admin-pass-error').classList.remove('hidden');
+      }
+    }
+
+    function lockAdmin() {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      closeAdminPanel();
+      showToast(t('toastAdminLocked'), 'info');
+      renderAll();
+    }
+
+    function openAdminPanel() {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      renderAdminPanel();
+      const modal = document.getElementById('admin-panel-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAdminPanel() {
+      const modal = document.getElementById('admin-panel-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 4. ROUTING (#display, #join, #players)
+    // =========================================================================
+    function detectPage() {
+      const hash = (window.location.hash || '').replace('#', '').toLowerCase();
+      if (hash === 'join' || hash === 'players' || hash === 'display') return hash;
+      return 'display';
+    }
+
+    function navigateTo(page, prefillName = null) {
+      currentPage = ['display', 'join', 'players'].includes(page) ? page : 'display';
+      try {
+        history.replaceState(null, '', `#${currentPage}`);
+      } catch (e) {
+        window.location.hash = currentPage;
+      }
+      updateNavUI();
+      renderAll();
+
+      if (currentPage === 'join' && prefillName) {
+        resetJoinTicket();
+        const sel1 = document.getElementById('join-p1-select');
+        sel1.value = prefillName;
+        onJoinP1Change();
+      }
+    }
+
+    function updateNavUI() {
+      ['display', 'join', 'players'].forEach(p => {
+        const el = document.getElementById(`page-${p}`);
+        const btn = document.getElementById(`nav-${p}`);
+        if (p === currentPage) {
+          el.classList.remove('hidden');
+          btn.className = 'py-2 px-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-brand-700 shadow-sm';
+        } else {
+          el.classList.add('hidden');
+          btn.className = 'py-2 px-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-bold transition text-slate-500 hover:text-slate-800';
+        }
+      });
+
+      const unlocked = isAdminUnlocked();
+      document.getElementById('admin-banner').classList.toggle('hidden', !unlocked);
+      const desktopBtn = document.getElementById('nav-admin-btn');
+      const mobileBtn = document.getElementById('nav-admin-btn-mobile');
+      if (unlocked) {
+        desktopBtn.innerHTML = `<span>⚙️</span><span>${escapeHtml(t('adminSettingsBtn'))}</span>`;
+        desktopBtn.className = 'px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5';
+        mobileBtn.textContent = '⚙️';
+        mobileBtn.className = 'px-2.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold transition';
+      } else {
+        desktopBtn.innerHTML = `<span>⚙️</span><span>${escapeHtml(t('adminBtn'))}</span>`;
+        desktopBtn.className = 'px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition flex items-center gap-1.5';
+        mobileBtn.textContent = '🔒';
+        mobileBtn.className = 'px-2.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold transition';
+      }
+    }
+
+    window.addEventListener('hashchange', () => {
+      currentPage = detectPage();
+      updateNavUI();
+      renderAll();
+    });
+
+    // =========================================================================
+    // 5. HELPERS (Toast, Confirm Modal, Audio Chime, QR Generator)
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function normalizeName(name) {
+      return String(name || '').trim().toLowerCase();
+    }
+
+    function formatPriority(val) {
+      const n = Number.isInteger(val) ? val : Number(val.toFixed(1));
+      return n > 0 ? `+${n}` : `${n}`;
+    }
+
+    function formatDuration(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString(currentLang === 'en' ? 'en-US' : 'th-TH', {
+        hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const div = document.createElement('div');
+      const styles = {
+        success: 'bg-brand-700 text-white border-brand-800',
+        error: 'bg-rose-600 text-white border-rose-700',
+        warning: 'bg-amber-400 text-slate-950 border-amber-500',
+        info: 'bg-slate-900 text-white border-slate-800'
+      };
+      div.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-lg text-xs sm:text-sm font-bold transition-all duration-300 translate-x-4 opacity-0 ${styles[type] || styles.info}`;
+      div.textContent = msg;
+      container.appendChild(div);
+      requestAnimationFrame(() => div.classList.remove('translate-x-4', 'opacity-0'));
+      setTimeout(() => {
+        div.classList.add('translate-x-4', 'opacity-0');
+        setTimeout(() => div.remove(), 300);
+      }, 3200);
+    }
+
+    function openConfirmModal(title, msg, okLabel, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      document.getElementById('confirm-ok-btn').textContent = okLabel || t('confirmBtn');
+      confirmCallback = onOk;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') confirmCallback();
+      closeConfirmModal();
+    });
+
+    function playWarmupChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.14);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + i * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.42);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.45);
+        });
+      } catch (e) {}
+    }
+
+    // Standalone Canvas QR Code Generator
+    const QRGen = (() => {
+      const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+      let x = 1;
+      for (let i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+      for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+      const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]];
+      function rsGen(deg) {
+        let p = [1];
+        for (let i = 0; i < deg; i++) {
+          const next = new Array(p.length + 1).fill(0);
+          for (let j = 0; j < p.length; j++) { next[j] ^= p[j]; next[j + 1] ^= gfMul(p[j], GF_EXP[i]); }
+          p = next;
+        }
+        return p;
+      }
+      function rsEnc(data, ecLen) {
+        const gen = rsGen(ecLen), res = data.concat(new Array(ecLen).fill(0));
+        for (let i = 0; i < data.length; i++) {
+          if (res[i] !== 0) for (let j = 0; j < gen.length; j++) res[i + j] ^= gfMul(gen[j], res[i]);
+        }
+        return res.slice(data.length);
+      }
+      const VERS = [[1,21,19,7,[]],[2,25,34,10,[6,18]],[3,29,55,15,[6,22]],[4,33,80,20,[6,26]],[5,37,108,26,[6,30]],[6,41,136,18,[6,34]]];
+      function draw(canvas, text) {
+        const bytes = new TextEncoder().encode(text);
+        const v = VERS.find(item => bytes.length + 2 <= item[2]) || VERS[VERS.length - 1];
+        const [ver, size, cap, ecLen, align] = v;
+        const bits = [];
+        const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        push(4, 4);
+        const len = Math.min(bytes.length, cap - 2);
+        push(len, 8);
+        for (let i = 0; i < len; i++) push(bytes[i], 8);
+        push(0, Math.min(4, cap * 8 - bits.length));
+        while (bits.length % 8 !== 0) bits.push(0);
+        const data = [];
+        for (let i = 0; i < bits.length; i += 8) {
+          let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; data.push(b);
+        }
+        for (let p = 0; data.length < cap; p++) data.push(p % 2 === 0 ? 0xec : 0x11);
+        let cw = [];
+        if (ver === 6) {
+          const b1 = data.slice(0, 68), b2 = data.slice(68, 136), e1 = rsEnc(b1, 18), e2 = rsEnc(b2, 18);
+          for (let i = 0; i < 68; i++) cw.push(b1[i], b2[i]);
+          for (let i = 0; i < 18; i++) cw.push(e1[i], e2[i]);
+        } else cw = data.concat(rsEnc(data, ecLen));
+        const mod = Array.from({ length: size }, () => new Array(size).fill(null));
+        const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+        const setF = (r, c, val) => { if (r >= 0 && r < size && c >= 0 && c < size) { mod[r][c] = val ? 1 : 0; fn[r][c] = true; } };
+        const finder = (r0, c0) => {
+          for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+            const out = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+            const brd = r === 0 || r === 6 || c === 0 || c === 6;
+            const inn = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            setF(r0 + r, c0 + c, out && (brd || inn));
+          }
+        };
+        finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+        if (align.length === 2) {
+          const c = align[1];
+          for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++)
+            setF(c + dr, c + dc, Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0));
+        }
+        for (let i = 8; i < size - 8; i++) { if (!fn[6][i]) setF(6, i, i % 2 === 0); if (!fn[i][6]) setF(i, 6, i % 2 === 0); }
+        for (let i = 0; i < 9; i++) { if (!fn[8][i]) setF(8, i, false); if (!fn[i][8]) setF(i, 8, false); }
+        for (let i = 0; i < 8; i++) { setF(8, size - 1 - i, false); setF(size - 1 - i, 8, false); }
+        setF(size - 8, 8, true);
+        const allBits = [];
+        cw.forEach(byte => { for (let i = 7; i >= 0; i--) allBits.push((byte >>> i) & 1); });
+        let bi = 0, up = true;
+        for (let col = size - 1; col >= 1; col -= 2) {
+          if (col === 6) col--;
+          for (let i = 0; i < size; i++) {
+            const r = up ? size - 1 - i : i;
+            for (let dc = 0; dc < 2; dc++) {
+              const c = col - dc;
+              if (!fn[r][c]) mod[r][c] = ((r + c) % 2 === 0) ? ((bi < allBits.length ? allBits[bi++] : 0) ^ 1) : (bi < allBits.length ? allBits[bi++] : 0);
+            }
+          }
+          up = !up;
+        }
+        const fmt = 0x77c4, fb = [];
+        for (let i = 14; i >= 0; i--) fb.push((fmt >>> i) & 1);
+        const c1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+        const c2 = [[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+        for (let i = 0; i < 15; i++) { mod[c1[i][0]][c1[i][1]] = fb[i]; mod[c2[i][0]][c2[i][1]] = fb[i]; }
+        const ctx = canvas.getContext('2d');
+        const scale = Math.floor(canvas.width / (size + 4));
+        const off = Math.floor((canvas.width - size * scale) / 2);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#0f172a';
+        for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (mod[r][c] === 1) ctx.fillRect(off + c * scale, off + r * scale, scale, scale);
+      }
+      return { draw };
+    })();
+
+    function openQrModal() {
+      setQrTarget(qrTargetPage);
+      const modal = document.getElementById('qr-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeQrModal() {
+      const modal = document.getElementById('qr-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function setQrTarget(target) {
+      qrTargetPage = target;
+      ['join', 'players', 'display'].forEach(tKey => {
+        const btn = document.getElementById(`qr-tab-${tKey}`);
+        btn.className = tKey === target
+          ? 'py-1.5 rounded-lg transition bg-white text-brand-700 shadow-sm'
+          : 'py-1.5 rounded-lg transition text-slate-500 hover:text-slate-800';
+      });
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.hash = target;
+      const str = url.toString();
+      document.getElementById('qr-url-input').value = str;
+      QRGen.draw(document.getElementById('qr-canvas'), str);
+    }
+
+    function copyQrUrl() {
+      const inp = document.getElementById('qr-url-input');
+      inp.select();
+      inp.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast(t('toastCopied'), 'success');
+      } catch (e) {
+        showToast(t('toastCopyFallback'), 'info');
+      }
+    }
+
+    // =========================================================================
+    // 6. CORE SCHEDULE ENGINE (Priority, Duplicate -2, Anti-Double-Table, Dynamic Cooldown)
+    // =========================================================================
+    function getPlayerActiveTableId(rawName) {
+      const key = normalizeName(rawName);
+      const found = state.tables.find(tb =>
+        tb.match && (normalizeName(tb.match.p1) === key || normalizeName(tb.match.p2) === key)
+      );
+      return found ? found.id : null;
+    }
+
+    function isPlayerOnRawCooldown(rawName) {
+      return state.cooldownPlayers.includes(normalizeName(rawName));
+    }
+
+    function getPlayerQueuedCount(rawName) {
+      const key = normalizeName(rawName);
+      let count = 0;
+      state.queueEntries.forEach(qe => {
+        if (normalizeName(qe.p1) === key) count++;
+        if (qe.mode === 'pair' && qe.p2 && normalizeName(qe.p2) === key) count++;
+      });
+      return count;
+    }
+
+    function buildSchedule() {
+      const chronological = [...state.queueEntries].sort((a, b) => a.joinedAt - b.joinedAt);
+      const queueSeen = {};
+
+      const autoSlots = [];
+      const explicitPairs = [];
+
+      chronological.forEach(entry => {
+        if (entry.mode === 'auto') {
+          const k1 = normalizeName(entry.p1);
+          const pStat = state.players[k1] || { name: entry.p1, priority: 1, gamesPlayedToday: 0 };
+          const dupIdx = queueSeen[k1] || 0;
+          queueSeen[k1] = dupIdx + 1;
+
+          autoSlots.push({
+            entryId: entry.id,
+            name: pStat.name,
+            key: k1,
+            basePriority: pStat.priority,
+            dupIdx,
+            effectivePriority: pStat.priority - (2 * dupIdx),
+            gamesPlayedToday: pStat.gamesPlayedToday,
+            isRawCooldown: isPlayerOnRawCooldown(pStat.name),
+            activeTableId: getPlayerActiveTableId(pStat.name),
+            joinedAt: entry.joinedAt
+          });
+        } else {
+          const k1 = normalizeName(entry.p1);
+          const k2 = normalizeName(entry.p2);
+          const s1 = state.players[k1] || { name: entry.p1, priority: 1, gamesPlayedToday: 0 };
+          const s2 = state.players[k2] || { name: entry.p2, priority: 1, gamesPlayedToday: 0 };
+
+          const dup1 = queueSeen[k1] || 0;
+          queueSeen[k1] = dup1 + 1;
+          const dup2 = queueSeen[k2] || 0;
+          queueSeen[k2] = dup2 + 1;
+
+          explicitPairs.push({
+            mode: 'pair',
+            sourceEntryIds: [entry.id],
+            p1: {
+              name: s1.name, key: k1, basePriority: s1.priority, dupIdx: dup1,
+              effectivePriority: s1.priority - (2 * dup1),
+              gamesPlayedToday: s1.gamesPlayedToday,
+              activeTableId: getPlayerActiveTableId(s1.name)
+            },
+            p2: {
+              name: s2.name, key: k2, basePriority: s2.priority, dupIdx: dup2,
+              effectivePriority: s2.priority - (2 * dup2),
+              gamesPlayedToday: s2.gamesPlayedToday,
+              activeTableId: getPlayerActiveTableId(s2.name)
+            },
+            joinedAt: entry.joinedAt
+          });
+        }
+      });
+
+      const sortSlot = (a, b) => (b.effectivePriority - a.effectivePriority) || (a.joinedAt - b.joinedAt);
+      const readyAuto = autoSlots.filter(s => !s.isRawCooldown && !s.activeTableId).sort(sortSlot);
+      const busyOrCooldownAuto = autoSlots.filter(s => s.isRawCooldown || s.activeTableId).sort(sortSlot);
+
+      const autoPairs = [];
+      let leftoverReady = [];
+      let leftoverOther = [];
+
+      function pairDistinct(list, outLeftover) {
+        const used = new Set();
+        for (let i = 0; i < list.length; i++) {
+          if (used.has(i)) continue;
+          let partner = -1;
+          for (let j = i + 1; j < list.length; j++) {
+            if (!used.has(j) && list[j].key !== list[i].key) {
+              partner = j;
+              break;
+            }
+          }
+          if (partner !== -1) {
+            used.add(i);
+            used.add(partner);
+            const a = list[i], b = list[partner];
+            autoPairs.push({
+              mode: 'auto',
+              sourceEntryIds: [a.entryId, b.entryId],
+              p1: a,
+              p2: b,
+              joinedAt: Math.min(a.joinedAt, b.joinedAt)
+            });
+          }
+        }
+        list.forEach((s, idx) => { if (!used.has(idx)) outLeftover.push(s); });
+      }
+
+      pairDistinct(readyAuto, leftoverReady);
+
+      const hasReadyNonCooldownPairYet = [...explicitPairs, ...autoPairs].some(pair => {
+        const playing = Boolean(pair.p1.activeTableId || pair.p2.activeTableId);
+        const cd = isPlayerOnRawCooldown(pair.p1.name) || isPlayerOnRawCooldown(pair.p2.name);
+        return !playing && !cd;
+      });
+
+      let finalSoloLeftovers = [];
+      if (!hasReadyNonCooldownPairYet && leftoverReady.length > 0 && busyOrCooldownAuto.length > 0) {
+        const combined = [...leftoverReady, ...busyOrCooldownAuto].sort(sortSlot);
+        pairDistinct(combined, finalSoloLeftovers);
+      } else {
+        pairDistinct(busyOrCooldownAuto, leftoverOther);
+        finalSoloLeftovers = [...leftoverReady, ...leftoverOther];
+      }
+
+      const allPairs = [...autoPairs, ...explicitPairs];
+
+      allPairs.forEach(pair => {
+        pair.avgEffectivePriority = (pair.p1.effectivePriority + pair.p2.effectivePriority) / 2;
+        pair.busyTableId = pair.p1.activeTableId || pair.p2.activeTableId || null;
+        pair.busyPlayerName = pair.p1.activeTableId ? pair.p1.name : (pair.p2.activeTableId ? pair.p2.name : null);
+
+        const cdNames = [];
+        if (isPlayerOnRawCooldown(pair.p1.name)) cdNames.push(pair.p1.name);
+        if (isPlayerOnRawCooldown(pair.p2.name)) cdNames.push(pair.p2.name);
+        pair.rawCooldownNames = cdNames;
+        pair.hasRawCooldown = cdNames.length > 0;
+
+        const firstNames = [];
+        if (pair.p1.gamesPlayedToday === 0) firstNames.push(pair.p1.name);
+        if (pair.p2.gamesPlayedToday === 0) firstNames.push(pair.p2.name);
+        pair.firstGamePlayers = firstNames;
+      });
+
+      // DYNAMIC 1-GAME COOLDOWN EVALUATION
+      const hasOtherReadyQueue = allPairs.some(pair => !pair.busyTableId && !pair.hasRawCooldown);
+
+      allPairs.forEach(pair => {
+        if (pair.hasRawCooldown) {
+          if (hasOtherReadyQueue) {
+            pair.cooldownLocked = true;
+            pair.cooldownWaived = false;
+          } else {
+            pair.cooldownLocked = false;
+            pair.cooldownWaived = true;
+          }
+        } else {
+          pair.cooldownLocked = false;
+          pair.cooldownWaived = false;
+        }
+        pair.canBoard = !pair.busyTableId && !pair.cooldownLocked;
+      });
+
+      const rankGroup = (p) => (p.canBoard ? 0 : (p.cooldownLocked ? 1 : 2));
+      allPairs.sort((a, b) => {
+        const ga = rankGroup(a), gb = rankGroup(b);
+        if (ga !== gb) return ga - gb;
+        if (b.avgEffectivePriority !== a.avgEffectivePriority) return b.avgEffectivePriority - a.avgEffectivePriority;
+        return a.joinedAt - b.joinedAt;
+      });
+
+      return {
+        pairs: allPairs,
+        waitingSolos: finalSoloLeftovers,
+        hasOtherReadyQueue
+      };
+    }
+
+    // =========================================================================
+    // 7. TABLE & QUEUE ACTIONS
+    // =========================================================================
+    function putPairOnTable(pairIndex, targetTableId = null, adminForce = false) {
+      const sched = buildSchedule();
+      const pair = sched.pairs[pairIndex];
+      if (!pair) return;
+
+      if (pair.busyTableId) {
+        showToast(t('toastBusyTable', { name: pair.busyPlayerName, id: pair.busyTableId }), 'error');
+        return;
+      }
+
+      if (pair.cooldownLocked && !adminForce) {
+        showToast(t('toastCooldownBlocked'), 'warning');
+        return;
+      }
+
+      const table = targetTableId
+        ? state.tables.find(tb => tb.id === targetTableId && !tb.match)
+        : state.tables.find(tb => !tb.match);
+      if (!table) {
+        showToast(t('toastNoEmptyTable'), 'warning');
+        return;
+      }
+
+      state.queueEntries = state.queueEntries.filter(qe => !pair.sourceEntryIds.includes(qe.id));
+
+      const s1 = state.players[pair.p1.key] || { name: pair.p1.name, gamesPlayedToday: 0 };
+      const s2 = state.players[pair.p2.key] || { name: pair.p2.name, gamesPlayedToday: 0 };
+      const firstGamePlayers = [];
+      if (s1.gamesPlayedToday === 0) firstGamePlayers.push(s1.name);
+      if (s2.gamesPlayedToday === 0) firstGamePlayers.push(s2.name);
+
+      table.match = {
+        id: 'm_' + Date.now(),
+        mode: pair.mode,
+        p1: s1.name,
+        p2: s2.name,
+        startedAt: Date.now(),
+        firstGamePlayers,
+        warmupEndAt: null,
+        warmupDuration: null,
+        warmupPausedRem: null,
+        warmupAlerted: false
+      };
+
+      saveState(true);
+      showToast(t('toastSentToTable', { p1: s1.name, p2: s2.name, id: table.id }), 'success');
+      renderAll();
+    }
+
+    function callNextToTable(tableId) {
+      const sched = buildSchedule();
+      const idx = sched.pairs.findIndex(p => p.canBoard);
+      if (idx !== -1) putPairOnTable(idx, tableId, false);
+      else showToast(t('toastNoReadyPair'), 'warning');
+    }
+
+    function finishMatch(tableId) {
+      const table = state.tables.find(tb => tb.id === tableId);
+      if (!table || !table.match) return;
+
+      const m = table.match;
+      const k1 = normalizeName(m.p1);
+      const k2 = normalizeName(m.p2);
+
+      // Find players currently playing on OTHER tables (so they don't get +1 while playing)
+      const activeOnOtherTables = new Set();
+      state.tables.forEach(tb => {
+        if (tb.id !== tableId && tb.match) {
+          activeOnOtherTables.add(normalizeName(tb.match.p1));
+          activeOnOtherTables.add(normalizeName(tb.match.p2));
+        }
+      });
+
+      if (state.players[k1]) {
+        state.players[k1].priority -= 1;
+        state.players[k1].gamesPlayedToday += 1;
+      }
+      if (state.players[k2]) {
+        state.players[k2].priority -= 1;
+        state.players[k2].gamesPlayedToday += 1;
+      }
+
+      Object.keys(state.players).forEach(k => {
+        if (k === k1 || k === k2 || activeOnOtherTables.has(k)) return;
+        state.players[k].priority += 1;
+      });
+
+      // Replace previous cooldown with these 2 players
+      state.cooldownPlayers = [k1, k2];
+
+      state.history.unshift({
+        id: m.id, tableId, p1: m.p1, p2: m.p2, startedAt: m.startedAt, endedAt: Date.now()
+      });
+
+      table.match = null;
+      saveState(true);
+      showToast(t('toastMatchFinished', { id: tableId }), 'success');
+      renderAll();
+    }
+
+    function adminCancelMatch(tableId) {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      const table = state.tables.find(tb => tb.id === tableId);
+      if (!table || !table.match) return;
+      const m = table.match;
+      openConfirmModal(
+        t('confirmCancelMatchTitle', { id: tableId }),
+        t('confirmCancelMatchMsg', { p1: m.p1, p2: m.p2 }),
+        t('confirmCancelMatchOk'),
+        () => {
+          const ts = Date.now() - 1000;
+          if (m.mode === 'auto') {
+            state.queueEntries.unshift(
+              { id: 'qe_' + Date.now() + '_1', mode: 'auto', p1: m.p1, p2: null, joinedAt: ts },
+              { id: 'qe_' + Date.now() + '_2', mode: 'auto', p1: m.p2, p2: null, joinedAt: ts + 1 }
+            );
+          } else {
+            state.queueEntries.unshift({ id: 'qe_' + Date.now(), mode: 'pair', p1: m.p1, p2: m.p2, joinedAt: ts });
+          }
+          table.match = null;
+          saveState(true);
+          showToast(t('toastMatchCancelled', { id: tableId }), 'info');
+          renderAll();
+        }
+      );
+    }
+
+    function adminRemovePair(pairIndex) {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      const sched = buildSchedule();
+      const pair = sched.pairs[pairIndex];
+      if (!pair) return;
+      openConfirmModal(
+        t('confirmRemovePairTitle'),
+        t('confirmRemovePairMsg', { p1: pair.p1.name, p2: pair.p2.name }),
+        t('confirmRemovePairOk'),
+        () => {
+          state.queueEntries = state.queueEntries.filter(qe => !pair.sourceEntryIds.includes(qe.id));
+          saveState(true);
+          showToast(t('toastQueueRemoved'), 'info');
+          renderAll();
+        }
+      );
+    }
+
+    function adminRemoveSolo(entryId) {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      state.queueEntries = state.queueEntries.filter(qe => qe.id !== entryId);
+      saveState(true);
+      showToast(t('toastSoloRemoved'), 'info');
+      renderAll();
+    }
+
+    // Warmup Timer Controls
+    function startWarmup(tableId, mins) {
+      const tb = state.tables.find(x => x.id === tableId);
+      if (!tb || !tb.match) return;
+      tb.match.warmupDuration = mins;
+      tb.match.warmupEndAt = Date.now() + mins * 60 * 1000;
+      tb.match.warmupPausedRem = null;
+      tb.match.warmupAlerted = false;
+      saveState(true);
+      renderDisplayPage();
+    }
+
+    function pauseWarmup(tableId) {
+      const tb = state.tables.find(x => x.id === tableId);
+      if (!tb || !tb.match || !tb.match.warmupEndAt) return;
+      tb.match.warmupPausedRem = Math.max(0, tb.match.warmupEndAt - Date.now());
+      tb.match.warmupEndAt = null;
+      saveState(true);
+      renderDisplayPage();
+    }
+
+    function resumeWarmup(tableId) {
+      const tb = state.tables.find(x => x.id === tableId);
+      if (!tb || !tb.match || !tb.match.warmupPausedRem) return;
+      tb.match.warmupEndAt = Date.now() + tb.match.warmupPausedRem;
+      tb.match.warmupPausedRem = null;
+      saveState(true);
+      renderDisplayPage();
+    }
+
+    function resetWarmup(tableId) {
+      const tb = state.tables.find(x => x.id === tableId);
+      if (!tb || !tb.match) return;
+      tb.match.warmupEndAt = null;
+      tb.match.warmupDuration = null;
+      tb.match.warmupPausedRem = null;
+      tb.match.warmupAlerted = false;
+      saveState(true);
+      renderDisplayPage();
+    }
+
+    // =========================================================================
+    // 8. ADMIN SETTINGS PANEL ACTIONS
+    // =========================================================================
+    function adminChangeTableCount(delta) {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      const next = state.tableCount + delta;
+      if (next < 1 || next > 6) return;
+      if (delta < 0) {
+        const last = state.tables[state.tables.length - 1];
+        if (last && last.match) {
+          showToast(t('toastCannotReduceTable', { id: last.id }), 'error');
+          return;
+        }
+        state.tables.pop();
+      } else {
+        state.tables.push({ id: next, match: null });
+      }
+      state.tableCount = next;
+      saveState(true);
+      renderAll();
+      renderAdminPanel();
+    }
+
+    function adminAdjustPriority(key, delta) {
+      if (!isAdminUnlocked() || !state.players[key]) return;
+      state.players[key].priority += delta;
+      saveState(true);
+      renderAll();
+      renderAdminPanel();
+    }
+
+    function adminUnlockCooldown(key) {
+      if (!isAdminUnlocked()) return;
+      state.cooldownPlayers = state.cooldownPlayers.filter(k => k !== key);
+      saveState(true);
+      showToast(t('toastCdUnlocked'), 'success');
+      renderAll();
+      renderAdminPanel();
+    }
+
+    function adminResetWarmupEligibility(key) {
+      if (!isAdminUnlocked() || !state.players[key]) return;
+      state.players[key].gamesPlayedToday = 0;
+      saveState(true);
+      showToast(t('toastWarmupReset', { name: state.players[key].name }), 'success');
+      renderAll();
+      renderAdminPanel();
+    }
+
+    function adminClearWaitingQueue() {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      openConfirmModal(
+        t('confirmClearQueueTitle'),
+        t('confirmClearQueueMsg'),
+        t('confirmClearQueueOk'),
+        () => {
+          state.queueEntries = [];
+          saveState(true);
+          showToast(t('toastQueueCleared'), 'info');
+          renderAll();
+          renderAdminPanel();
+        }
+      );
+    }
+
+    function adminResetToday() {
+      if (!isAdminUnlocked()) return openAdminPassModal();
+      openConfirmModal(
+        t('confirmResetTodayTitle'),
+        t('confirmResetTodayMsg'),
+        t('confirmResetTodayOk'),
+        () => {
+          state = createInitialState(state.tableCount);
+          saveState(true);
+          showToast(t('toastTodayReset'), 'success');
+          renderAll();
+          renderAdminPanel();
+        }
+      );
+    }
+
+    function renderAdminPanel() {
+      document.getElementById('admin-table-count').textContent = state.tableCount;
+      const list = document.getElementById('admin-players-list');
+      const players = Object.entries(state.players).sort((a, b) => a[1].name.localeCompare(b[1].name, 'th'));
+
+      if (players.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">${escapeHtml(t('adminNoPlayers'))}</p>`;
+        return;
+      }
+
+      list.innerHTML = players.map(([key, p]) => {
+        const isCd = state.cooldownPlayers.includes(key);
+        return `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-extrabold text-slate-900">${escapeHtml(p.name)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(t('gamesPlayedText', { count: p.gamesPlayedToday }))} ${isCd ? `• <span class="text-amber-600 font-bold">Cooldown</span>` : ''}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex items-center gap-1 bg-white border border-slate-300 rounded-xl px-1.5 py-1">
+                <button type="button" onclick="adminAdjustPriority('${key}', -1)" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">-</button>
+                <span class="px-1.5 text-xs font-extrabold text-slate-800">${formatPriority(p.priority)}</span>
+                <button type="button" onclick="adminAdjustPriority('${key}', 1)" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">+</button>
+              </div>
+              ${isCd ? `<button type="button" onclick="adminUnlockCooldown('${key}')" class="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold">${escapeHtml(t('adminUnlockCdBtn'))}</button>` : ''}
+              ${p.gamesPlayedToday > 0 ? `<button type="button" onclick="adminResetWarmupEligibility('${key}')" class="px-2.5 py-1.5 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-800 text-[11px] font-bold">${escapeHtml(t('adminResetWarmupBtn'))}</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 9. VIEW 2 (#join) LOGIC
+    // =========================================================================
+    function setJoinMode(mode) {
+      joinMode = mode;
+      document.getElementById('join-error').classList.add('hidden');
+      const btnPair = document.getElementById('join-mode-pair');
+      const btnAuto = document.getElementById('join-mode-auto');
+      const p2Group = document.getElementById('join-p2-group');
+
+      if (mode === 'pair') {
+        btnPair.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-brand-700 shadow-sm';
+        btnAuto.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-500 hover:text-slate-800';
+        p2Group.classList.remove('hidden');
+        document.getElementById('join-p1-label').textContent = t('selectP1PairLabel');
+      } else {
+        btnAuto.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-brand-700 shadow-sm';
+        btnPair.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-500 hover:text-slate-800';
+        p2Group.classList.add('hidden');
+        document.getElementById('join-p1-label').textContent = t('selectP1AutoLabel');
+      }
+      updateJoinPreview();
+    }
+
+    function populateJoinDropdowns() {
+      const players = Object.values(state.players).sort((a, b) => a.name.localeCompare(b.name, 'th'));
+      const noPlayersBox = document.getElementById('join-no-players-box');
+      const formCard = document.getElementById('join-form-card');
+      const ticketCard = document.getElementById('join-ticket-card');
+
+      if (players.length === 0) {
+        noPlayersBox.classList.remove('hidden');
+        formCard.classList.add('hidden');
+        ticketCard.classList.add('hidden');
+        return;
+      }
+
+      noPlayersBox.classList.add('hidden');
+      if (ticketCard.classList.contains('hidden')) {
+        formCard.classList.remove('hidden');
+      }
+
+      const sel1 = document.getElementById('join-p1-select');
+      const prev1 = sel1.value;
+      sel1.innerHTML = `<option value="">${escapeHtml(t('selectPlayerPlaceholder'))}</option>` + players.map(p =>
+        `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)} (Priority ${formatPriority(p.priority)})</option>`
+      ).join('');
+      if (players.some(p => p.name === prev1)) sel1.value = prev1;
+
+      populateJoinP2Dropdown();
+    }
+
+    function populateJoinP2Dropdown() {
+      const sel1Val = document.getElementById('join-p1-select').value;
+      const sel2 = document.getElementById('join-p2-select');
+      const prev2 = sel2.value;
+      const players = Object.values(state.players)
+        .filter(p => p.name !== sel1Val)
+        .sort((a, b) => a.name.localeCompare(b.name, 'th'));
+
+      sel2.innerHTML = `<option value="">${escapeHtml(t('selectPartnerPlaceholder'))}</option>` + players.map(p =>
+        `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)} (Priority ${formatPriority(p.priority)})</option>`
+      ).join('');
+      if (players.some(p => p.name === prev2)) sel2.value = prev2;
+    }
+
+    function onJoinP1Change() {
+      populateJoinP2Dropdown();
+      updateJoinPreview();
+    }
+
+    function updateJoinPreview() {
+      const box = document.getElementById('join-preview-box');
+      const p1Name = document.getElementById('join-p1-select').value;
+      const p2Name = joinMode === 'pair' ? document.getElementById('join-p2-select').value : '';
+      document.getElementById('join-error').classList.add('hidden');
+
+      if (!p1Name && !p2Name) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      const sched = buildSchedule();
+      const lines = [];
+      let anyWarmup = false;
+      let anyCd = false;
+
+      [p1Name, p2Name].filter(Boolean).forEach(name => {
+        const key = normalizeName(name);
+        const p = state.players[key];
+        if (!p) return;
+        const dupIdx = getPlayerQueuedCount(name);
+        const penalty = 2 * dupIdx;
+        const eff = p.priority - penalty;
+        if (p.gamesPlayedToday === 0) anyWarmup = true;
+        if (isPlayerOnRawCooldown(name)) anyCd = true;
+
+        lines.push(`
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-800">
+              ${escapeHtml(p.name)}
+              <span class="text-slate-500 font-normal">(Base ${formatPriority(p.priority)}${penalty > 0 ? `, ${escapeHtml(t('previewDupPenalty', { penalty }))}` : ''})</span>
+            </span>
+            <span class="px-2 py-0.5 rounded-lg bg-brand-100 text-brand-800 font-extrabold text-xs shrink-0">
+              Effective ${formatPriority(eff)}
+            </span>
+          </div>
+        `);
+      });
+
+      const notices = [];
+      if (anyWarmup) notices.push(`<p class="text-amber-700 font-semibold">${escapeHtml(t('previewWarmup'))}</p>`);
+      if (anyCd) {
+        notices.push(sched.hasOtherReadyQueue
+          ? `<p class="text-amber-700 font-semibold">${escapeHtml(t('previewCdLocked'))}</p>`
+          : `<p class="text-brand-700 font-semibold">${escapeHtml(t('previewCdWaived'))}</p>`
+        );
+      }
+
+      box.className = 'rounded-2xl p-4 border bg-slate-50 border-slate-200 text-xs sm:text-sm space-y-2';
+      box.innerHTML = lines.join('') + (notices.length ? `<div class="pt-2 border-t border-slate-200 space-y-1 text-xs">${notices.join('')}</div>` : '');
+      box.classList.remove('hidden');
+    }
+
+    function handleJoinSubmit(e) {
+      e.preventDefault();
+      const errBox = document.getElementById('join-error');
+      errBox.classList.add('hidden');
+
+      const p1 = document.getElementById('join-p1-select').value;
+      const p2 = joinMode === 'pair' ? document.getElementById('join-p2-select').value : null;
+
+      if (!p1) {
+        errBox.textContent = t('errSelectP1');
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (joinMode === 'pair' && !p2) {
+        errBox.textContent = t('errSelectP2');
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (joinMode === 'pair' && normalizeName(p1) === normalizeName(p2)) {
+        errBox.textContent = t('errSamePlayer');
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const entryId = 'qe_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+      state.queueEntries.push({
+        id: entryId,
+        mode: joinMode,
+        p1,
+        p2,
+        joinedAt: Date.now()
+      });
+
+      saveState(true);
+      renderAll();
+
+      const sched = buildSchedule();
+      const pairIdx = sched.pairs.findIndex(pr => pr.sourceEntryIds.includes(entryId));
+      let partner = p2;
+      let queuesAhead = null;
+      if (pairIdx !== -1) {
+        const pr = sched.pairs[pairIdx];
+        partner = normalizeName(pr.p1.name) === normalizeName(p1) ? pr.p2.name : pr.p1.name;
+        queuesAhead = pairIdx + 1;
+      } else {
+        queuesAhead = sched.pairs.length + 1;
+      }
+
+      document.getElementById('join-form-card').classList.add('hidden');
+      const ticket = document.getElementById('join-ticket-card');
+      ticket.classList.remove('hidden');
+      document.getElementById('ticket-heading').textContent = partner
+        ? `${p1} VS ${partner}`
+        : t('ticketWaitingPartner', { name: p1 });
+      document.getElementById('ticket-time').textContent = formatTime(Date.now());
+      document.getElementById('ticket-body').innerHTML = `
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-500">${escapeHtml(t('ticketPartnerLabel'))}</span>
+            <span class="font-extrabold text-slate-900">${partner ? escapeHtml(partner) : escapeHtml(t('ticketPartnerPending'))}</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-500">${escapeHtml(t('ticketPositionLabel'))}</span>
+            <span class="font-extrabold text-brand-700">${
+              pairIdx !== -1
+                ? escapeHtml(t('ticketPositionVal', { rank: queuesAhead }))
+                : escapeHtml(t('ticketPositionApprox', { rank: queuesAhead }))
+            }</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function resetJoinTicket() {
+      document.getElementById('join-ticket-card').classList.add('hidden');
+      document.getElementById('join-form-card').classList.remove('hidden');
+      document.getElementById('join-p1-select').value = '';
+      populateJoinP2Dropdown();
+      document.getElementById('join-preview-box').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 10. VIEW 3 (#players) LOGIC
+    // =========================================================================
+    function handleAddPlayer(e) {
+      e.preventDefault();
+      const inp = document.getElementById('add-player-input');
+      const err = document.getElementById('add-player-error');
+      err.classList.add('hidden');
+
+      const name = inp.value.trim();
+      if (!name) return;
+      const key = normalizeName(name);
+
+      if (state.players[key]) {
+        err.textContent = t('errDuplicatePlayer', { name: state.players[key].name });
+        err.classList.remove('hidden');
+        return;
+      }
+
+      state.players[key] = { name, priority: 1, gamesPlayedToday: 0 };
+      inp.value = '';
+      saveState(true);
+      showToast(t('toastPlayerAdded', { name }), 'success');
+      renderAll();
+    }
+
+    function handleDeletePlayer(key) {
+      const p = state.players[key];
+      if (!p) return;
+      const activeTableId = getPlayerActiveTableId(p.name);
+      if (activeTableId) {
+        showToast(t('toastCannotDeletePlaying', { name: p.name, id: activeTableId }), 'error');
+        return;
+      }
+
+      openConfirmModal(
+        t('confirmDeletePlayerTitle', { name: p.name }),
+        t('confirmDeletePlayerMsg', { name: p.name }),
+        t('confirmDeletePlayerOk'),
+        () => {
+          delete state.players[key];
+          state.cooldownPlayers = state.cooldownPlayers.filter(k => k !== key);
+          state.queueEntries = state.queueEntries.filter(qe =>
+            normalizeName(qe.p1) !== key && (!qe.p2 || normalizeName(qe.p2) !== key)
+          );
+          saveState(true);
+          showToast(t('toastPlayerDeleted', { name: p.name }), 'info');
+          renderAll();
+        }
+      );
+    }
+
+    function setPlayersFilter(f) {
+      playersFilter = f;
+      renderPlayersPage();
+    }
+
+    // =========================================================================
+    // 11. RENDERING ALL 3 VIEWS
+    // =========================================================================
+    function renderDisplayPage(preSched) {
+      const sched = preSched || buildSchedule();
+      const unlocked = isAdminUnlocked();
+      const emptyTables = state.tables.filter(tb => !tb.match);
+      const activeCount = state.tables.length - emptyTables.length;
+
+      document.getElementById('display-table-summary').textContent = t('tableSummary', { active: activeCount, total: state.tables.length });
+      document.getElementById('display-queue-badge').textContent = t('queueCountBadge', { count: sched.pairs.length });
+
+      // 1. Render Table Cards
+      const nextReady = sched.pairs.find(p => p.canBoard);
+      document.getElementById('display-tables-grid').innerHTML = state.tables.map(table => {
+        if (!table.match) {
+          return `
+            <div class="bg-white border-2 border-dashed border-slate-300 rounded-3xl p-6 flex flex-col justify-between min-h-[210px]">
+              <div class="flex items-center justify-between">
+                <span class="text-base font-extrabold text-slate-700">${escapeHtml(t('tableNumber', { id: table.id }))}</span>
+                <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-xs font-bold">${escapeHtml(t('tableEmptyBadge'))}</span>
+              </div>
+              <div class="my-4 text-center space-y-1">
+                <p class="text-sm font-bold text-slate-600">${escapeHtml(t('tableReadyText'))}</p>
+                ${nextReady
+                  ? `<p class="text-xs sm:text-sm text-brand-700 font-bold">${escapeHtml(t('tableNextUp', { p1: nextReady.p1.name, p2: nextReady.p2.name }))}</p>`
+                  : `<p class="text-xs text-slate-400">${escapeHtml(t('tableNoReadyQueue'))}</p>`
+                }
+              </div>
+              <button
+                type="button"
+                onclick="callNextToTable(${table.id})"
+                ${!nextReady ? 'disabled' : ''}
+                class="w-full py-3 rounded-2xl text-sm font-extrabold transition ${
+                  nextReady
+                    ? 'bg-brand-700 hover:bg-brand-800 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                }"
+              >
+                ${escapeHtml(t('callNextBtn', { id: table.id }))}
+              </button>
+            </div>
+          `;
+        }
+
+        const m = table.match;
+        const hasWarmup = m.firstGamePlayers && m.firstGamePlayers.length > 0;
+        let warmupHtml = '';
+
+        if (hasWarmup) {
+          let ctrl = '';
+          if (m.warmupEndAt) {
+            const rem = m.warmupEndAt - Date.now();
+            if (rem > 0) {
+              ctrl = `
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 bg-amber-100 rounded-xl px-3 py-1.5">
+                  <span class="text-xs font-bold text-amber-900">${escapeHtml(t('warmupRunning', { mins: m.warmupDuration }))}</span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-mono font-extrabold text-sm text-amber-950" data-warmup-id="${table.id}">${formatDuration(rem)}</span>
+                    <button type="button" onclick="pauseWarmup(${table.id})" class="px-2 py-0.5 rounded-lg bg-amber-600 text-white text-[11px] font-bold">${escapeHtml(t('pauseBtn'))}</button>
+                    <button type="button" onclick="resetWarmup(${table.id})" class="px-2 py-0.5 rounded-lg bg-white text-slate-700 text-[11px] font-bold">${escapeHtml(t('resetBtn'))}</button>
+                  </div>
+                </div>
+              `;
+            } else {
+              ctrl = `
+                <div class="mt-2 flex items-center justify-between bg-emerald-100 rounded-xl px-3 py-1.5">
+                  <span class="text-xs font-extrabold text-emerald-800">${escapeHtml(t('warmupDone'))}</span>
+                  <button type="button" onclick="resetWarmup(${table.id})" class="px-2 py-0.5 rounded-lg bg-white text-slate-700 text-[11px] font-bold">${escapeHtml(t('resetBtn'))}</button>
+                </div>
+              `;
+            }
+          } else if (m.warmupPausedRem > 0) {
+            ctrl = `
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-2 bg-amber-100 rounded-xl px-3 py-1.5">
+                <span class="text-xs font-bold text-amber-900">${escapeHtml(t('warmupPaused'))}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono font-extrabold text-sm text-amber-950">${formatDuration(m.warmupPausedRem)}</span>
+                  <button type="button" onclick="resumeWarmup(${table.id})" class="px-2 py-0.5 rounded-lg bg-brand-700 text-white text-[11px] font-bold">${escapeHtml(t('resumeBtn'))}</button>
+                  <button type="button" onclick="resetWarmup(${table.id})" class="px-2 py-0.5 rounded-lg bg-white text-slate-700 text-[11px] font-bold">${escapeHtml(t('resetBtn'))}</button>
+                </div>
+              </div>
+            `;
+          } else {
+            ctrl = `
+              <div class="mt-2 grid grid-cols-2 gap-2">
+                <button type="button" onclick="startWarmup(${table.id}, 5)" class="py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">${escapeHtml(t('warmup5Btn'))}</button>
+                <button type="button" onclick="startWarmup(${table.id}, 10)" class="py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">${escapeHtml(t('warmup10Btn'))}</button>
+              </div>
+            `;
+          }
+
+          warmupHtml = `
+            <div class="mt-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 ${m.warmupEndAt && m.warmupEndAt > Date.now() ? 'warmup-active' : ''}">
+              <p class="text-xs font-bold text-amber-900">${escapeHtml(t('warmupFirstGame', { names: m.firstGamePlayers.join(', ') }))}</p>
+              ${ctrl}
+            </div>
+          `;
+        }
+
+        return `
+          <div class="bg-white border-2 border-brand-600 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  ${escapeHtml(t('tableNumber', { id: table.id }))}
+                </span>
+                <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700" data-elapsed-id="${table.id}">
+                  ⏱ ${formatDuration(Date.now() - m.startedAt)}
+                </span>
+              </div>
+
+              <div class="bg-slate-900 text-white rounded-2xl p-4 flex items-center justify-between gap-2">
+                <span class="flex-1 text-center text-xl sm:text-2xl font-extrabold truncate">${escapeHtml(m.p1)}</span>
+                <span class="px-2.5 py-1 rounded-lg bg-brand-600 text-xs font-black shrink-0">VS</span>
+                <span class="flex-1 text-center text-xl sm:text-2xl font-extrabold truncate">${escapeHtml(m.p2)}</span>
+              </div>
+
+              ${warmupHtml}
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+              <button type="button" onclick="finishMatch(${table.id})" class="flex-1 py-3 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-extrabold shadow-sm transition">
+                ${escapeHtml(t('finishMatchBtn'))}
+              </button>
+              ${unlocked ? `
+                <button type="button" onclick="adminCancelMatch(${table.id})" class="px-3.5 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+                  ${escapeHtml(t('cancelMatchBtn'))}
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 2. Render Upcoming Queue List
+      const qList = document.getElementById('display-queue-list');
+      if (sched.pairs.length === 0) {
+        qList.innerHTML = `
+          <div class="bg-white border border-dashed border-slate-300 rounded-3xl py-10 px-4 text-center">
+            <p class="text-sm font-bold text-slate-500">${escapeHtml(t('emptyQueueTitle'))}</p>
+            <p class="text-xs text-slate-400 mt-1">${escapeHtml(t('emptyQueueDesc'))}</p>
+          </div>
+        `;
+      } else {
+        qList.innerHTML = sched.pairs.map((pair, idx) => {
+          const typeBadge = pair.mode === 'auto'
+            ? `<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">${escapeHtml(t('badgeAuto'))}</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">${escapeHtml(t('badgePair'))}</span>`;
+
+          let statusBadge = '';
+          if (pair.busyTableId) {
+            statusBadge = `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold">${escapeHtml(t('badgePlayingOn', { id: pair.busyTableId }))}</span>`;
+          } else if (pair.cooldownLocked) {
+            statusBadge = `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">${escapeHtml(t('badgeCooldownLocked'))}</span>`;
+          } else if (pair.cooldownWaived) {
+            statusBadge = `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${escapeHtml(t('badgeCooldownWaived'))}</span>`;
+          } else {
+            statusBadge = `<span class="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-[11px] font-bold">${escapeHtml(t('badgeReady'))}</span>`;
+          }
+
+          let actionBtns = '';
+          if (pair.canBoard && emptyTables.length > 0) {
+            actionBtns = emptyTables.map(tb =>
+              `<button type="button" onclick="putPairOnTable(${idx}, ${tb.id}, false)" class="px-3 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-sm transition">${escapeHtml(t('sendToTableBtn', { id: tb.id }))}</button>`
+            ).join('');
+          } else if (pair.cooldownLocked && unlocked && emptyTables.length > 0) {
+            actionBtns = `<button type="button" onclick="putPairOnTable(${idx}, ${emptyTables[0].id}, true)" class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-extrabold transition">${escapeHtml(t('forceTableBtn', { id: emptyTables[0].id }))}</button>`;
+          }
+
+          return `
+            <div class="bg-white border ${pair.canBoard && idx === 0 ? 'border-brand-600 shadow-sm' : 'border-slate-200'} rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0 ${
+                  pair.canBoard && idx === 0 ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'
+                }">#${idx + 1}</div>
+                <div class="min-w-0 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-extrabold text-slate-900 text-base">${escapeHtml(pair.p1.name)}</span>
+                    <span class="text-xs font-bold text-slate-400">VS</span>
+                    <span class="font-extrabold text-slate-900 text-base">${escapeHtml(pair.p2.name)}</span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    ${typeBadge}
+                    ${statusBadge}
+                    <span class="text-[11px] font-bold text-slate-500">Priority ${formatPriority(pair.avgEffectivePriority)}</span>
+                    ${pair.firstGamePlayers.length > 0 ? `<span class="text-[11px] font-bold text-amber-600">${escapeHtml(t('badgeWarmupEligible'))}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                ${actionBtns}
+                ${unlocked ? `<button type="button" onclick="adminRemovePair(${idx})" class="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">${escapeHtml(t('deleteQueueBtn'))}</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 3. Render Solo Waiting Pool
+      const soloWrap = document.getElementById('display-solo-wrapper');
+      const soloList = document.getElementById('display-solo-list');
+      if (sched.waitingSolos.length === 0) {
+        soloWrap.classList.add('hidden');
+      } else {
+        soloWrap.classList.remove('hidden');
+        soloList.innerHTML = sched.waitingSolos.map(s => `
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-teal-200 text-xs font-bold text-slate-800">
+            <span>${escapeHtml(s.name)}</span>
+            <span class="text-brand-700">Priority ${formatPriority(s.effectivePriority)}</span>
+            ${unlocked ? `<button type="button" onclick="adminRemoveSolo('${s.entryId}')" class="text-rose-600 hover:text-rose-800 ml-1">✕</button>` : ''}
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderPlayersPage(preSched) {
+      const sched = preSched || buildSchedule();
+      const query = normalizeName(document.getElementById('players-search').value);
+
+      ['all', 'playing', 'waiting', 'idle'].forEach(f => {
+        const btn = document.getElementById(`pfilter-${f}`);
+        btn.className = f === playersFilter
+          ? 'px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-brand-700 text-white'
+          : 'px-3.5 py-2 rounded-xl text-xs font-bold transition bg-slate-100 text-slate-600 hover:bg-slate-200';
+      });
+
+      const list = Object.entries(state.players).map(([key, p]) => {
+        const activeTableId = getPlayerActiveTableId(p.name);
+        const isRawCd = state.cooldownPlayers.includes(key);
+
+        const queues = [];
+        sched.pairs.forEach((pr, idx) => {
+          if (pr.p1.key === key || pr.p2.key === key) {
+            const partner = pr.p1.key === key ? pr.p2.name : pr.p1.name;
+            queues.push({ type: 'pair', partner, rank: idx + 1 });
+          }
+        });
+        sched.waitingSolos.forEach((s, idx) => {
+          if (s.key === key) {
+            queues.push({ type: 'solo', partner: null, rank: sched.pairs.length + idx + 1 });
+          }
+        });
+
+        const pastPartners = [];
+        state.history.forEach(h => {
+          if (normalizeName(h.p1) === key) pastPartners.push(h.p2);
+          else if (normalizeName(h.p2) === key) pastPartners.push(h.p1);
+        });
+
+        let status = 'idle';
+        if (activeTableId) status = 'playing';
+        else if (queues.length > 0) status = 'waiting';
+
+        const soonestRank = activeTableId ? 0 : (queues.length > 0 ? queues[0].rank : 999);
+        return { key, ...p, activeTableId, isRawCd, queues, pastPartners, status, soonestRank };
+      });
+
+      const filtered = list
+        .filter(p => !query || p.key.includes(query))
+        .filter(p => playersFilter === 'all' || p.status === playersFilter)
+        .sort((a, b) => (a.soonestRank - b.soonestRank) || (b.priority - a.priority) || a.name.localeCompare(b.name, 'th'));
+
+      const grid = document.getElementById('players-grid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white border border-dashed border-slate-300 rounded-3xl py-12 text-center text-sm font-bold text-slate-400">
+            ${escapeHtml(t('noPlayersFound'))}
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const statusPill = p.activeTableId
+          ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${escapeHtml(t('statusPlayingTable', { id: p.activeTableId }))}</span>`
+          : p.queues.length > 0
+            ? `<span class="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-[11px] font-bold">${escapeHtml(t('statusWaitingCount', { count: p.queues.length }))}</span>`
+            : `<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">${escapeHtml(t('statusIdle'))}</span>`;
+
+        const cdPill = p.isRawCd
+          ? (sched.hasOtherReadyQueue
+              ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">${escapeHtml(t('badgeCooldownLocked'))}</span>`
+              : `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${escapeHtml(t('statusCdWaived'))}</span>`)
+          : '';
+
+        const queuesHtml = p.queues.length === 0
+          ? `<p class="text-xs text-slate-400 py-2">${escapeHtml(t('noQueuesYet'))}</p>`
+          : `<div class="space-y-1.5">` + p.queues.map(q => q.type === 'pair'
+              ? `<div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-800 truncate">${escapeHtml(t('queueWithPartner', { partner: q.partner }))}</span>
+                  <span class="font-extrabold text-brand-700 shrink-0">${escapeHtml(t('queueAheadCount', { rank: q.rank }))}</span>
+                </div>`
+              : `<div class="px-3 py-2 rounded-xl bg-teal-50 border border-teal-200 text-xs flex items-center justify-between gap-2">
+                  <span class="font-bold text-teal-800">${escapeHtml(t('queueSoloWaiting'))}</span>
+                  <span class="font-extrabold text-teal-700 shrink-0">${escapeHtml(t('queueAheadApprox', { rank: q.rank }))}</span>
+                </div>`
+            ).join('') + `</div>`;
+
+        return `
+          <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm flex flex-col justify-between gap-4">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="text-lg font-extrabold text-slate-900 truncate">${escapeHtml(p.name)}</h3>
+                  <p class="text-xs text-slate-500">${escapeHtml(t('gamesPlayedText', { count: p.gamesPlayedToday }))}</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 text-xs font-extrabold shrink-0">
+                  Priority ${formatPriority(p.priority)}
+                </span>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                ${statusPill}
+                ${cdPill}
+                ${p.gamesPlayedToday === 0 ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">${escapeHtml(t('statusWarmupFull'))}</span>` : ''}
+              </div>
+
+              ${queuesHtml}
+
+              ${p.pastPartners.length > 0 ? `<p class="text-[11px] text-slate-400">${escapeHtml(t('pastPartnersLabel', { names: p.pastPartners.join(', ') }))}</p>` : ''}
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="handleDeletePlayer('${p.key}')"
+                ${p.activeTableId ? 'disabled' : ''}
+                class="px-3 py-2 rounded-xl text-xs font-bold transition ${
+                  p.activeTableId
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                }"
+              >
+                ${escapeHtml(t('deleteNameBtn'))}
+              </button>
+              <button
+                type="button"
+                onclick="navigateTo('join', '${escapeHtml(p.name).replace(/'/g, "\\'")}')"
+                class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition"
+              >
+                ${escapeHtml(t('queueAgainBtn'))}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      document.getElementById('header-date').textContent = getFormattedDateString();
+      updateNavUI();
+      setJoinMode(joinMode);
+      const sched = buildSchedule();
+      renderDisplayPage(sched);
+      populateJoinDropdowns();
+      updateJoinPreview();
+      renderPlayersPage(sched);
+    }
+
+    // =========================================================================
+    // 12. LIVE TIMERS & DAILY AUTO-RESET (30s)
+    // =========================================================================
+    setInterval(() => {
+      const now = Date.now();
+      let needRerender = false;
+      state.tables.forEach(tb => {
+        if (!tb.match) return;
+        const el = document.querySelector(`[data-elapsed-id="${tb.id}"]`);
+        if (el) el.textContent = `⏱ ${formatDuration(now - tb.match.startedAt)}`;
+
+        if (tb.match.warmupEndAt) {
+          const rem = tb.match.warmupEndAt - now;
+          const wEl = document.querySelector(`[data-warmup-id="${tb.id}"]`);
+          if (rem > 0) {
+            if (wEl) wEl.textContent = formatDuration(rem);
+          } else if (!tb.match.warmupAlerted) {
+            tb.match.warmupAlerted = true;
+            saveState(true);
+            playWarmupChime();
+            showToast(t('toastWarmupFinished', { id: tb.id }), 'success');
+            needRerender = true;
+          }
+        }
+      });
+      if (needRerender) renderDisplayPage();
+    }, 1000);
+
+    setInterval(() => {
+      if (state.date !== getTodayString()) {
+        state = createInitialState(state.tableCount);
+        saveState(true);
+        showToast(t('toastDailyReset'), 'info');
+        renderAll();
+      }
+    }, 30000);
+
+    // Boot Application
+    currentPage = detectPage();
+    document.documentElement.lang = currentLang;
+    applyStaticI18n();
+    renderAll();
+  </script>
+</body>
+</html>
